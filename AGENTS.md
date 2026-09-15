@@ -25,8 +25,7 @@ Installed Suna Runtime daemon
 - `App.tsx`：应用壳，组合连接、会话状态与布局（应保持精简，只做组合）。
 - `features/runtime/`：HTTP+SSE bridge client（`useRuntimeBridge`）、连接状态、事件处理、会话操作与核心状态 hook。
 - `features/sessions/`：会话列表、新建、重命名、加入、header、状态条与对话框。
-- `features/chat/`：时间线（消息 / 思考 / 工具 / 决策卡）与输入区。
-- `features/run/`：右侧 Run 状态与用量面板。
+- `features/chat/`：时间线（消息 / 思考 / 工具 / 决策卡）与输入区（含运行状态条与用量指标）。
 - `features/overview/`：任务总览首页（需要处理 / 运行中 / 最近会话）。
 - `features/settings/`：Runtime 设置面板（config / memory / skill / MCP）。
 - `components/`：Icon、ui/（Dialog / Select / Switch / Tooltip / Toast）。

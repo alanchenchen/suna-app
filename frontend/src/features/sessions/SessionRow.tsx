@@ -52,7 +52,7 @@ export function SessionRow({
     >
       <button
         aria-current={selected ? "page" : undefined}
-        aria-label={`${session.title || t("sidebar.untitled")}，${joining ? t("sidebar.opening") : t(statusLabels[session.status])}`}
+        aria-label={`${session.title || t("sidebar.untitled")} ${joining ? t("sidebar.opening") : t(statusLabels[session.status])}`}
         className={`grid w-full cursor-pointer grid-cols-[8px_minmax(0,1fr)_auto] items-start gap-2 rounded-xl px-2 py-2.5 text-left transition-[background,border-color,transform,opacity] duration-180 ${selected ? "text-ink" : "text-ink-soft"} hover:bg-surface-subtle active:scale-[0.985] disabled:cursor-wait disabled:opacity-60`}
         disabled={disabled || joining}
         onClick={() => onSelect(session.id)}

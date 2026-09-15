@@ -42,11 +42,9 @@ type Dict = Record<string, { zh: string; en: string }>;
 /** 翻译字典：UI 高频文案。key 稳定，新增文案在此登记。 */
 const DICT: Dict = {
   // 应用壳
-  "app.name": { zh: "Suna", en: "Suna" },
   "nav.overview": { zh: "总览", en: "Overview" },
   "nav.task": { zh: "任务", en: "Task" },
   "nav.settings": { zh: "设置", en: "Settings" },
-  "overview.title": { zh: "任务总览", en: "Tasks" },
   "overview.subtitle.connected": {
     zh: "Suna Runtime 已连接，随时可接管任务",
     en: "Runtime connected — take over any task",
@@ -86,7 +84,6 @@ const DICT: Dict = {
     zh: "Runtime 未连接，点击重连",
     en: "Runtime disconnected — click to reconnect",
   },
-  "sidebar.workspace": { zh: "Runtime workspace", en: "Runtime workspace" },
   "sidebar.newTask": { zh: "新建任务", en: "New task" },
   "sidebar.closeList": { zh: "关闭会话列表", en: "Close session list" },
   "sidebar.sessionLabel": { zh: "会话", en: "Sessions" },
@@ -96,7 +93,6 @@ const DICT: Dict = {
   "sidebar.pin": { zh: "置顶会话", en: "Pin session" },
   "sidebar.unpin": { zh: "取消置顶", en: "Unpin session" },
   "sidebar.rename": { zh: "重命名会话", en: "Rename session" },
-  "sidebar.detach": { zh: "退出会话", en: "Leave session" },
   "sidebar.leave": { zh: "退出会话", en: "Leave session" },
   "sidebar.delete": { zh: "删除会话", en: "Delete session" },
   "sidebar.sessionActions": { zh: "会话操作", en: "Session actions" },
@@ -200,7 +196,6 @@ const DICT: Dict = {
     zh: "先配置模型后才能发送消息",
     en: "Configure a model before sending messages",
   },
-  "chat.user": { zh: "你", en: "You" },
   "chat.composerHint": {
     zh: "Enter 发送 · Shift+Enter 换行",
     en: "Enter to send · Shift+Enter for newline",
@@ -232,7 +227,6 @@ const DICT: Dict = {
     en: "Show {count} earlier messages",
   },
   "chat.backToLatest": { zh: "回到最新消息", en: "Back to latest" },
-  "chat.replying": { zh: "正在回复", en: "Replying" },
   "chat.result": { zh: "结果", en: "Result" },
   "chat.resultTruncated": { zh: "（结果已截断）", en: "(result truncated)" },
   "chat.params": { zh: "参数", en: "Params" },
@@ -263,30 +257,14 @@ const DICT: Dict = {
   "chat.imageUrl": { zh: "图片 URL", en: "Image URL" },
   "chat.addImage": { zh: "添加图片", en: "Add image" },
   "chat.removeImage": { zh: "移除图片 {url}", en: "Remove image {url}" },
-  "chat.imagePlaceholder": {
-    zh: "https://example.com/image.png",
-    en: "https://example.com/image.png",
-  },
   // 媒体引用摘要（kind=media）的友好展示。
   "chat.mediaImage": { zh: "图片", en: "Image" },
   "chat.waitingReply": { zh: "等待你的回答", en: "Waiting for you" },
-  "chat.observerNotice": {
-    zh: "其他客户端正在运行此会话，任务结束后可在此输入",
-    en: "Another client is running this session; type here once it finishes",
-  },
-  "chat.observerPlaceholder": {
-    zh: "其他客户端正在运行此会话，当前仅可查看…",
-    en: "Another client is running this session — view only…",
-  },
   // 观察态占位符：状态条已说明“谁在跑/何时可接管”，这里只补一句
   // 为什么输入框不可用，避免同一句话出现两遍。
   "chat.viewOnlyPlaceholder": {
     zh: "任务结束后可在此输入…",
     en: "You can type here once the run finishes…",
-  },
-  "chat.selectSessionFirst": {
-    zh: "请先选择一个会话…",
-    en: "Select a session first…",
   },
   "chat.inputLabel": { zh: "给 Suna 发送消息", en: "Message Suna" },
   "chat.steerPlaceholder": {
@@ -358,7 +336,6 @@ const DICT: Dict = {
     zh: "Suna 正在生成回复",
     en: "Suna is writing the response",
   },
-  "activity.toolPreparing": { zh: "正在准备工具操作", en: "Preparing tool" },
   "activity.toolDetail": {
     zh: "正在处理任务中的下一步",
     en: "Working on the next step",
@@ -403,41 +380,11 @@ const DICT: Dict = {
   },
   "toolSummary.failed": { zh: "· {failed} 失败", en: "· {failed} failed" },
   // 状态条 / 运行详情
-  "run.title": { zh: "状态与用量", en: "Status & usage" },
-  "run.currentSession": { zh: "当前会话", en: "Current session" },
-  "run.running": { zh: "正在执行任务", en: "Task running" },
-  "run.waiting": { zh: "等待你的输入", en: "Waiting for your input" },
-  "run.compacting": { zh: "正在压缩上下文", en: "Compacting context" },
-  "run.idle": { zh: "会话空闲", en: "Session idle" },
-  "run.phase": { zh: "阶段：{phase}", en: "Phase: {phase}" },
-  "run.processing": { zh: "Suna 正在处理任务", en: "Suna is processing" },
-  "run.replyToContinue": { zh: "回复后将继续处理", en: "Reply to continue" },
-  "run.idleHint": {
-    zh: "可开始新任务或加入运行中的会话",
-    en: "Start a new task or join a running session",
-  },
   "run.resume": { zh: "恢复执行", en: "Resume" },
   "run.failed": { zh: "运行失败", en: "Run failed" },
   "run.failedHint": {
     zh: "模型/服务中断，可恢复未完成的回合",
     en: "Model/service interrupted; the unfinished turn can be resumed",
-  },
-  "run.retrying": {
-    zh: "正在重试（{attempt}/{max}），{seconds} 秒后继续",
-    en: "Retrying ({attempt}/{max}) in {seconds}s",
-  },
-  "run.liveStatus": {
-    zh: "实时状态和工具活动来自当前 Runtime 会话。",
-    en: "Live status and tool activity from the current Runtime session.",
-  },
-  "run.modelUnavailable": {
-    zh: "会话模型不可用：{model}",
-    en: "Session model unavailable: {model}",
-  },
-  "run.noModel": { zh: "尚未配置模型。", en: "No model configured." },
-  "run.approveInChat": {
-    zh: "请在对话中处理此请求",
-    en: "Handle this request in the chat",
   },
   // UsageRing（输入区工具行内嵌的上下文环）。
   "usage.contextAria": {
@@ -464,8 +411,6 @@ const DICT: Dict = {
   "header.running": { zh: "运行中", en: "Running" },
   "header.waiting": { zh: "等待回答", en: "Waiting" },
   "header.idle": { zh: "空闲", en: "Idle" },
-  "header.stop": { zh: "停止", en: "Stop" },
-  "header.confirmStop": { zh: "确认停止？", en: "Confirm stop?" },
   "header.workspace": {
     zh: "你的本地 Runtime 工作空间",
     en: "Your local Runtime workspace",
@@ -475,10 +420,6 @@ const DICT: Dict = {
   "header.lightMode": { zh: "切换为浅色主题", en: "Switch to light theme" },
   "header.darkMode": { zh: "切换为深色主题", en: "Switch to dark theme" },
   "header.openSettings": { zh: "Runtime 设置", en: "Runtime settings" },
-  "header.toggleDetails": { zh: "打开任务详情", en: "Open details" },
-  "header.closeDetails": { zh: "关闭任务详情", en: "Close details" },
-  "header.shared": { zh: "共享中", en: "Shared" },
-  "header.joined": { zh: "已加入", en: "Joined" },
   "header.clients": {
     zh: "{count} 个客户端",
     en: "{count} client(s)",
@@ -512,31 +453,10 @@ const DICT: Dict = {
   "waiting.go": { zh: "去看看", en: "Go" },
   "waiting.dismiss": { zh: "忽略等待通知", en: "Dismiss waiting notice" },
   // 新建任务对话框
-  "create.title": { zh: "新建任务", en: "New task" },
-  "create.searchProjects": { zh: "搜索项目…", en: "Search projects…" },
-  "create.noProjects": {
-    zh: "没有找到匹配的项目。",
-    en: "No matching projects.",
-  },
-  "create.projectLabel": { zh: "选择工作目录", en: "Choose working directory" },
-  "create.cwdPlaceholder": {
-    zh: "输入工作目录路径…",
-    en: "Enter a directory path…",
-  },
-  "create.titleLabel": { zh: "任务标题（可选）", en: "Task title (optional)" },
   "create.create": { zh: "创建", en: "Create" },
   "create.cancel": { zh: "取消", en: "Cancel" },
   // 设置各 Tab 高频
   "settings.save": { zh: "保存", en: "Save" },
-  "settings.cancel": { zh: "取消", en: "Cancel" },
-  "settings.delete": { zh: "删除", en: "Delete" },
-  "settings.add": { zh: "添加", en: "Add" },
-  "settings.remove": { zh: "移除", en: "Remove" },
-  "settings.enable": { zh: "启用", en: "Enable" },
-  "settings.disable": { zh: "禁用", en: "Disable" },
-  "settings.connected": { zh: "已连接", en: "Connected" },
-  "settings.disconnected": { zh: "未连接", en: "Disconnected" },
-  "settings.connecting": { zh: "连接中…", en: "Connecting…" },
   "settings.error": { zh: "错误", en: "Error" },
   "settings.close": { zh: "关闭设置", en: "Close settings" },
   "settings.tabs": { zh: "设置分类", en: "Settings sections" },
@@ -550,7 +470,6 @@ const DICT: Dict = {
   "conn.connections": { zh: "连接数", en: "Connections" },
   "conn.uptime": { zh: "运行时长", en: "Uptime" },
   "conn.reconnect": { zh: "重新连接", en: "Reconnect" },
-  "conn.todayUsage": { zh: "今日用量", en: "Usage today" },
   "conn.usage": { zh: "用量", en: "Usage" },
   "conn.weekTokens": { zh: "本周 in/out", en: "Week in/out" },
   "conn.weekRequests": { zh: "本周请求", en: "Week requests" },
@@ -571,7 +490,6 @@ const DICT: Dict = {
   "conn.theme.dark": { zh: "深色", en: "Dark" },
   "conn.language": { zh: "语言", en: "Language" },
   "conn.language.zh": { zh: "中文", en: "Chinese" },
-  "conn.language.en": { zh: "英文", en: "English" },
   // MCP Tab
   "mcp.title": { zh: "外部工具", en: "External tools" },
   "mcp.loading": { zh: "加载中", en: "Loading" },
@@ -711,11 +629,6 @@ const DICT: Dict = {
   "skills.title": { zh: "技能", en: "Skills" },
   "skills.project": { zh: "项目", en: "Project" },
   "skills.toggle": { zh: "启用技能 {name}", en: "Toggle skill {name}" },
-  "run.requestFailed": { zh: "请求失败。", en: "Request failed." },
-  "run.unavailableBadge": {
-    zh: "{model}（不可用）",
-    en: "{model} (unavailable)",
-  },
   // 新建任务对话框
   "create.renameTitle": { zh: "重命名会话", en: "Rename session" },
   "create.renameDesc": {
@@ -763,7 +676,6 @@ const DICT: Dict = {
     zh: "当前窗口仅可查看，任务由另一个客户端控制",
     en: "View-only; another client controls the task",
   },
-  "statusbar.clients": { zh: "{count} 个客户端", en: "{count} clients" },
   "statusbar.close": { zh: "关闭", en: "Close" },
   // 连接失败面板
   "status.noRuntime.title": {

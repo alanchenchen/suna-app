@@ -2,6 +2,7 @@ import { useEffect, useReducer } from "react";
 import { Icon } from "../../components/Icon";
 import { useT } from "../../lib/i18n";
 import type { SessionInfo } from "../../lib/runtimeBridge";
+import { statusLabels } from "../sessions/sidebarUtils";
 
 type TaskOverviewProps = {
   sessions: SessionInfo[];
@@ -14,13 +15,6 @@ type TaskOverviewProps = {
   onCreate: () => void;
   onReconnect: () => void;
   onOpenSettings: () => void;
-};
-
-const statusLabels: Record<SessionInfo["status"], string> = {
-  idle: "session.status.idle",
-  running: "session.status.running",
-  waiting: "session.status.waiting",
-  compacting: "session.status.compacting",
 };
 
 function relativeTime(
@@ -55,7 +49,7 @@ function SessionRow({
   const t = useT();
   return (
     <button
-      aria-label={`${session.title || t("sidebar.untitled")}，${pending ? t("sidebar.opening") : t(statusLabels[session.status])}`}
+      aria-label={`${session.title || t("sidebar.untitled")} ${pending ? t("sidebar.opening") : t(statusLabels[session.status])}`}
       className={`grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5 text-left transition-colors duration-150 hover:bg-surface-subtle active:bg-surface-muted disabled:cursor-wait disabled:opacity-60 ${index > 0 ? "border-t border-line" : ""} ${selected ? "bg-blue-soft/50" : ""}`}
       disabled={pending}
       onClick={onClick}
