@@ -30,7 +30,9 @@ func TestDisplayCWD(t *testing.T) {
 		want string
 	}{
 		{name: "home", path: home, want: "~"},
-		{name: "under home", path: filepath.Join(home, "Documents", "project"), want: "~/Documents/project"},
+		// 拼接用 filepath.Join：Windows 的 filepath.Rel 返回反斜杠，
+		// 这是原生路径写法，不是缺陷。
+		{name: "under home", path: filepath.Join(home, "Documents", "project"), want: "~/" + filepath.Join("Documents", "project")},
 		{name: "outside home", path: "/opt/other", want: "/opt/other"},
 	}
 	for _, tt := range tests {

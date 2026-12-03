@@ -98,7 +98,14 @@ func withFakeRelease(t *testing.T, server *httptest.Server) {
 	t.Helper()
 	useTestPairedRelease(t)
 	oldLookPath, oldWellKnown, oldHome := lookPath, wellKnownPaths, userHomeDir
-	userHomeDir = func() (string, error) { return os.Getenv("HOME"), nil }
+	// 先把调用方已确定的 home 导出到环境变量，再交回 os.UserHomeDir：
+	// Windows 读 USERPROFILE，Unix 读 HOME。这样 withStubs 设的临时目录
+	// 和只用 Setenv 的测试都能得到同一个 home。
+	if home, err := userHomeDir(); err == nil && home != "" {
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+	}
+	userHomeDir = os.UserHomeDir
 	lookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
 	wellKnownPaths = func() []string { return nil }
 	t.Cleanup(func() { lookPath, wellKnownPaths, userHomeDir = oldLookPath, oldWellKnown, oldHome })
@@ -111,6 +118,7 @@ func withFakeRelease(t *testing.T, server *httptest.Server) {
 func TestInstallFullFlow(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	content := []byte("#!/bin/sh\necho fake suna\n")
 	server := fakeRelease(t, content, false)
@@ -153,6 +161,7 @@ func TestInstallFullFlow(t *testing.T) {
 func TestInstallRejectsBadChecksum(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	server := fakeRelease(t, []byte("fake"), true)
 	withFakeRelease(t, server)
@@ -176,6 +185,7 @@ func TestInstallRejectsBadChecksum(t *testing.T) {
 func TestInstallFailureLeavesNoTrace(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	// 指向一个必然 404 的地址。
 	server := httptest.NewServer(http.NotFoundHandler())

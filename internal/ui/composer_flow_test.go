@@ -22,6 +22,7 @@ import (
 func TestComposerFlowStagesChatUntilFirstSend(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	a, server := connectFake(t)
 	prior := prepareComposerChat(t, a, server)
 	screen := NewScreen(a, LightTheme())
@@ -134,6 +135,7 @@ func TestComposerFlowSendsImageOnlyAndDedupesByContent(t *testing.T) {
 		t.Run(input, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
 			a, server := connectFake(t)
 			screen := NewScreen(a, LightTheme())
 			tester := ui.NewTester(screen.View, 720, 860)

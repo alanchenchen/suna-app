@@ -212,6 +212,7 @@ func TestSettingsResourcesFailureRetry(t *testing.T) {
 func TestSettingsAttachmentsUserWorkflow(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	a, _ := connectFake(t)
 	s := NewSettings(a)
 	var opened []string

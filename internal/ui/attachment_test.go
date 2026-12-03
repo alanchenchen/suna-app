@@ -105,6 +105,7 @@ func TestMessagePartsEmpty(t *testing.T) {
 func TestAttachmentsDir(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	dir, err := attachmentsDir("session-1")
 	if err != nil {
@@ -129,6 +130,7 @@ func TestAttachmentsDirRejectsBadID(t *testing.T) {
 func TestSaveImageDedupes(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	data := []byte("fake-png-bytes")
 
 	first, err := saveImage("session-1", data, ".png")
@@ -151,6 +153,7 @@ func TestSaveImageDedupes(t *testing.T) {
 func TestSaveImagePerSession(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	data := []byte("fake-png-bytes")
 
 	a, err := saveImage("session-a", data, ".png")

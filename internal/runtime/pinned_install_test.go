@@ -41,6 +41,7 @@ func TestPinnedInstallNeverOverwrites(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	server := fakeRelease(t, []byte("new"), false)
 	withFakeRelease(t, server)
 	target := managedBinaryPath()
@@ -112,6 +113,7 @@ func fakePinnedUpdate(t *testing.T, version string, corruptChecksum bool) (*Inst
 		t.Skip("unsupported App install platform")
 	}
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
 	withFakeRelease(t, fakeRelease(t, []byte("new binary"), corruptChecksum))
 	target := managedBinaryPath()
 	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
@@ -268,6 +270,7 @@ func TestPinnedRecheckConcurrentInstall(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	server := fakeRelease(t, []byte("new"), false)
 	withFakeRelease(t, server)
 	target := managedBinaryPath()
@@ -305,6 +308,7 @@ func TestPinnedRecheckUserRuntime(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	server := fakeRelease(t, []byte("new"), false)
 	withFakeRelease(t, server)
 	installer := NewInstaller()
