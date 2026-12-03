@@ -1,0 +1,440 @@
+package ui
+
+import (
+	"strings"
+	"time"
+
+	"github.com/alanchenchen/suna-app/internal/protocol"
+	"github.com/alanchenchen/suna-app/internal/timeline"
+	"github.com/alanchenchen/suna-app/locales"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+)
+
+// TimelineView 绘制消息流。
+type TimelineView struct {
+	md     markdown.Options
+	viewer imageViewer
+	// expanded 记录已展开的工具行 ID；由 Screen 持有，跨帧保持。
+	expanded map[string]bool
+	// visibleRows 是可滚动的最近历史行数，不是实际构建的行数。
+	// 新消息与“加载更早”都扩大窗口，避免挤掉用户正在看的旧行。
+	visibleRows int
+	historyRows int
+	loadEarlier bool
+	// 投影仅供 UI 线程使用；不为滚动或状态提示逐帧重建历史。
+	historySource   *timeline.Timeline
+	historyRevision uint64
+	entries         []*timeline.Entry
+	rows            []Row
+}
+
+// 行窗口参数。
+const (
+	// defaultVisibleRows 是打开会话时可滚动的最近历史行数。
+	defaultVisibleRows = 200
+	// loadMoreRows 是每次“加载更早”追加的行数。
+	loadMoreRows = 200
+)
+
+// NewTimelineView 创建消息流视图。
+func NewTimelineView() *TimelineView {
+	return &TimelineView{
+		expanded: make(map[string]bool),
+		// Runtime 已合并 delta；不再二次排队显示旧段，避免工具和状态先于正文跳出。
+		md: markdown.Options{Reveal: &markdown.Reveal{Unit: markdown.AtOnce}},
+	}
+}
+
+// SetExpanded 注入展开状态表。
+func (v *TimelineView) SetExpanded(expanded map[string]bool) {
+	v.expanded = expanded
+}
+
+func (v *TimelineView) resetHistory() {
+	v.visibleRows, v.historyRows = 0, 0
+	v.loadEarlier = false
+	clear(v.expanded)
+	v.historySource, v.historyRevision, v.entries, v.rows = nil, 0, nil, nil
+}
+
+func (v *TimelineView) history(source *timeline.Timeline) []Row {
+	if v.historySource != source {
+		v.resetHistory()
+		v.historySource = source
+	}
+	entries, revision, changedFrom := source.RefreshEntries(v.entries, v.historyRevision)
+	v.entries, v.historyRevision = entries, revision
+	switch {
+	case changedFrom == -1:
+	case changedFrom > 0 && len(v.rows) > 0:
+		// 最后一个条目是正文（不是分组工具），仅替换其版本。
+		v.rows[len(v.rows)-1].Entry = entries[changedFrom]
+	case len(entries) == 0:
+		v.rows = nil
+	default:
+		v.rows = buildRows(entries, v.rows)
+	}
+	return v.rows
+}
+
+// viewHistory 只构建视口内的消息。List 按消息 ID 锚定，因此向前翻页时
+// 保留当前阅读位置；Justify(End) 让不足一屏的消息仍然贴底。
+func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, sessionID string, list *ui.ListState, position *ui.ScrollState, source *timeline.Timeline, tail func(*ui.Context)) {
+	rows := v.history(source)
+	switch {
+	case v.historyRows == 0:
+		v.visibleRows = min(defaultVisibleRows, len(rows))
+	case len(rows) > v.historyRows:
+		v.visibleRows += len(rows) - v.historyRows
+	default:
+		v.visibleRows = min(v.visibleRows, len(rows))
+	}
+	v.historyRows = len(rows)
+
+	hidden := len(rows) - v.visibleRows
+	if v.loadEarlier {
+		v.loadEarlier = false
+		if reveal := min(hidden, loadMoreRows); reveal > 0 {
+			v.visibleRows += reveal
+			hidden -= reveal
+			// 被点击的入口是旧列表首行，不应成为定位锚点。把原首条消息
+			// 留在视口顶部，新揭示的内容在它上方，需要继续向上滚动。
+			anchor := reveal
+			if hidden > 0 {
+				anchor++ // 新列表仍有一个加载行。
+			}
+			list.ScrollTo(anchor, ui.Start)
+		}
+	}
+	rows = rows[len(rows)-v.visibleRows:]
+	start := 0
+	if hidden > 0 {
+		start = 1
+	}
+	n := start + len(rows)
+	if tail != nil {
+		n++
+	}
+	list.Key = func(i int) any {
+		if i < start {
+			return struct{ historyHead bool }{true}
+		}
+		if i == start+len(rows) {
+			return struct{ liveStatus bool }{true}
+		}
+		row := rows[i-start]
+		if row.Entry != nil {
+			return row.Entry.ID
+		}
+		return row.Tools[0].ID
+	}
+	ui.List(c.Key(sessionID), list, n).Grow(1).FillWidth().Justify(ui.End).
+		Padding(0, padding, 12, padding).TrackScroll(position).Focusable().
+		Rows(func(row ui.ListRow) {
+			ctx := row.Context
+			switch i := row.Index - start; {
+			case i < 0:
+				ui.Row(ctx).FillWidth().Justify(ui.Center).Children(func() {
+					quietTextAction(ctx, theme, locales.In(ctx.Locale()).LoadEarlier(), true).OnClick(func() {
+						v.loadEarlier = true
+					})
+				})
+			case i == len(rows):
+				tail(ctx)
+			default:
+				v.row(ctx, theme, rows[i])
+			}
+		})
+}
+
+// row 绘制一行。
+//
+// 每条带稳定的 Key，让 Transition 能识别“新行入场”而不是每帧重建：
+// 消息出现时淡入并轻微上浮，与 AGENTS.md 约定的三种动效一致。
+func (v *TimelineView) row(c *ui.Context, theme Theme, row Row) {
+	if row.Tools != nil {
+		v.toolRow(c, theme, row)
+		return
+	}
+	entry := row.Entry
+	switch entry.Kind {
+	case timeline.KindUser:
+		v.userRow(c, theme, entry)
+	case timeline.KindAssistant:
+		v.assistantRow(c, theme, entry)
+	case timeline.KindReasoning:
+		v.reasoningRow(c, theme, entry)
+	case timeline.KindSkillLoad:
+		v.skillRow(c, theme, entry)
+	case timeline.KindTurnDuration:
+		renderTurnDuration(c, theme, entry)
+	case timeline.KindCompact:
+		renderCompactRow(c, theme, entry)
+	}
+}
+
+// enterMotion 是消息入场的初始位移（DIP）。
+const enterMotion float32 = 6
+
+// enterTransition 返回消息入场动效。
+//
+// 用弹簧而不是固定时长：流式追加时行高持续变化，弹簧能保持连续。
+func enterTransition() ui.ElementTransition {
+	return ui.ElementTransition{
+		Enter:    &ui.Motion{Y: enterMotion, Opacity: 0},
+		Duration: 240 * time.Millisecond,
+		Ease:     ui.EaseOut,
+	}
+}
+
+// userRow 绘制用户消息。
+//
+// 左右布局：用户消息靠右、带底色块，助手回复靠左、无底色。
+// 宽度限制在 78%，保证长消息不会拉成细长条，同时与助手回复
+// 形成清晰的位置对比。
+func (v *TimelineView) userRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
+	ui.Row(c).Key(entry.ID).FillWidth().Padding(0, 0, 18, 0).
+		Transition(enterTransition()).Justify(ui.End).Children(func() {
+		ui.Column(c).MaxWidthPercent(userBubbleWidth).Padding(10, 14).Radius(12).
+			Background(nrgba(theme.Surface)).Gap(8).Children(func() {
+			if len(entry.UserParts) != 0 {
+				for i, part := range entry.UserParts {
+					switch part.Type {
+					case "text":
+						userMessageText(c.Key(i), theme, part.Text)
+					case "image":
+						renderImageAttachment(c.Key(i), theme, mediaFromPart(part.Source), &v.viewer)
+					}
+				}
+				return
+			}
+			text := entry.Text
+			if entry.SnapshotKind == protocol.SnapshotKindMedia {
+				refs, rest := splitMediaSummary(text)
+				for i, ref := range refs {
+					renderImageAttachment(c.Key(i), theme, ref, &v.viewer)
+				}
+				text = rest
+			}
+			userMessageText(c, theme, text)
+		})
+	})
+}
+
+func userMessageText(c *ui.Context, theme Theme, text string) {
+	if text != "" {
+		ui.Text(c, text).Selectable().FontSize(bodyFontSize).TextColor(nrgba(theme.Text)).LineHeight(1.65)
+	}
+}
+
+// assistantRow 绘制助手回复。
+//
+// 流式时保留 Markdown 增量渲染；该段完成后才提供复制。
+func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
+	ui.Column(c).Key(entry.ID).FillWidth().Padding(6, 0, 14, 0).
+		Transition(enterTransition()).Children(func() {
+		if entry.Streaming {
+			markdown.Stream(c, entry.Text, &v.md)
+			return
+		}
+		markdown.View(c, entry.Text, &v.md)
+		if entry.Text != "" {
+			replyCopyAction(c, theme, entry.ID, entry.Text)
+		}
+	})
+}
+
+// InteractionView 绘制 Guard / AskUser 决策卡。
+//
+// 这是唯一有视觉重量的元素：必须显眼，因为用户必须就地决策。
+type InteractionView struct{}
+
+// decisionDraft 只属于当前卡片。回复成功也不主动关闭卡片；等待 Runtime 的 resolved 通知。
+type decisionDraft struct {
+	answer        string
+	wasActionable bool
+	result        <-chan error
+	accepted      bool
+	err           error
+}
+
+// View 绘制决策卡。onReply 接收所显示的交互，不能把迟到的点击应用到另一张卡。
+func (v *InteractionView) View(c *ui.Context, theme Theme, padding float32, interaction *timeline.Interaction, onReply func(*timeline.Interaction, string, string) <-chan error) {
+	if interaction == nil {
+		return
+	}
+	title := locales.GuardTitle()
+	switch interaction.Kind {
+	case protocol.RunWaitingAsk:
+		title = locales.PhaseWaitingAsk()
+	case protocol.RunWaitingGuard:
+	default:
+		return
+	}
+	key := struct {
+		kind protocol.RunWaitingType
+		id   string
+	}{interaction.Kind, interaction.ID}
+	root := ui.Column(c).Key(key).FillWidth().Padding(0, padding, 16, padding)
+	state := ui.Local(root, "decision", func() decisionDraft { return decisionDraft{} })
+	select {
+	case state.err = <-state.result:
+		state.result = nil
+		state.accepted = state.err == nil
+	default:
+	}
+	actionable := interaction.CanReply && interaction.ID != "" && onReply != nil
+	focus := actionable && !state.wasActionable
+	state.wasActionable = actionable
+	busy := state.result != nil || state.accepted
+	submit := func(decision, answer string) {
+		if actionable && state.result == nil && !state.accepted {
+			if result := onReply(interaction, decision, answer); result != nil {
+				state.result = result
+				state.err = nil
+			}
+		}
+	}
+	root.Children(func() {
+		card := ui.Column(c).FillWidth().Padding(14).Gap(8).Radius(10).
+			Role(ui.RoleGroup).Label(title).Busy(busy).
+			Background(nrgba(theme.Surface)).Border(1, nrgba(theme.Border))
+		card.Children(func() {
+			heading := ui.Text(c, title).Role(ui.RoleHeading).Level(2).
+				FontSize(hintFontSize).Bold().TextColor(nrgba(theme.TextMuted))
+			if interaction.Kind == protocol.RunWaitingGuard {
+				v.guard(c, theme, interaction, heading, actionable, focus, busy, submit)
+			} else {
+				v.ask(c, theme, interaction, state, actionable, focus, busy, submit)
+			}
+			if interaction.CanReply && state.err != nil {
+				ui.Text(c, locales.ErrorReply()+state.err.Error()).Role(ui.RoleAlert).
+					FontSize(hintFontSize).TextColor(nrgba(theme.Danger))
+			}
+		})
+	})
+}
+
+// validInteractionReply 只允许当前交互声明的回复，不用 run 的 can_control 推断 can_reply。
+func validInteractionReply(current *timeline.Interaction, decision, answer string) bool {
+	if current == nil || !current.CanReply || current.ID == "" {
+		return false
+	}
+	switch current.Kind {
+	case protocol.RunWaitingGuard:
+		return answer == "" && (decision == timeline.GuardApprove || decision == timeline.GuardReject)
+	case protocol.RunWaitingAsk:
+		if decision != "" || strings.TrimSpace(answer) == "" {
+			return false
+		}
+		if current.AllowCustom {
+			return true
+		}
+		for _, option := range current.Options {
+			if answer == option {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// guard 绘制工具确认卡。公开 tcp-client.md §7 只允许 approve/reject；
+// confirm 是 agent.tool_guard 的等待状态，不是回复，也不能用 reject 取消 run。
+func (v *InteractionView) guard(c *ui.Context, theme Theme, interaction *timeline.Interaction, heading ui.Element, actionable, focus, busy bool, submit func(string, string)) {
+	tool := ui.Text(c, interaction.Tool).FontSize(bodyFontSize).Bold().TextColor(nrgba(theme.Text))
+	heading.DescribedBy(tool)
+	if interaction.Reason != "" {
+		reason := ui.Text(c, interaction.Reason).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		heading.DescribedBy(reason)
+	}
+	if review := interaction.ReviewMessage; review != "" || interaction.ReviewCode != "" {
+		if review == "" {
+			review = interaction.ReviewCode
+		}
+		ui.Text(c, review).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+	}
+	if len(interaction.ToolParams) > 0 {
+		// 审批时用户必须看清将要执行什么；命令单独一行，其余参数折叠为键值行，
+		// 不把整段 JSON 直接贴给用户。
+		ui.Scroll(c).FillWidth().MaxHeight(120).Focusable().Label(interaction.Tool).Children(func() {
+			ui.Column(c).FillWidth().Gap(2).Children(func() {
+				if command, ok := interaction.ToolParams["command"].(string); ok && command != "" {
+					ui.Text(c, command).FillWidth().Font("monospace").FontSize(metaFontSize).
+						TextColor(nrgba(theme.Text)).Selectable()
+				}
+				for _, key := range sortedParamKeys(interaction.ToolParams) {
+					if key == "command" {
+						continue
+					}
+					value := formatParamValue(interaction.ToolParams[key])
+					if value == "" {
+						continue
+					}
+					ui.Text(c, key+": "+value).FillWidth().FontSize(metaFontSize).
+						TextColor(nrgba(theme.TextMuted)).Selectable()
+				}
+			})
+		})
+	}
+	if !actionable {
+		return
+	}
+	// 焦点落在提示而非决定上；出现卡片时按回车不会批准或拒绝工具。
+	heading.TabStop(false)
+	if focus {
+		heading.Focus()
+	}
+	ui.Row(c).FillWidth().Wrap().Gap(8).Justify(ui.End).Children(func() {
+		actionCursor(ui.Button(c, locales.ActionReject()).Disabled(busy), !busy).DescribedBy(tool).
+			OnClick(func() { submit(timeline.GuardReject, "") })
+		actionCursor(ui.Button(c, locales.ActionAllow()).Disabled(busy), !busy).DescribedBy(tool).
+			OnClick(func() { submit(timeline.GuardApprove, "") })
+	})
+}
+
+// ask 并列显示预设选项和自由回答；观察者可以读到选项，但没有回复控件。
+func (v *InteractionView) ask(c *ui.Context, theme Theme, interaction *timeline.Interaction, state *decisionDraft, actionable, focus, busy bool, submit func(string, string)) {
+	question := ui.Text(c, interaction.Question).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+	if actionable && !interaction.AllowCustom {
+		question.TabStop(false)
+		if focus {
+			question.Focus()
+		}
+	}
+	if len(interaction.Options) > 0 {
+		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+			for i, option := range interaction.Options {
+				if strings.TrimSpace(option) == "" {
+					continue
+				}
+				if !actionable {
+					ui.Text(c, option).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+					continue
+				}
+				actionCursor(ui.Button(c.Key(i), option).Disabled(busy), !busy).DescribedBy(question).
+					OnClick(func() { submit("", option) })
+			}
+		})
+	}
+	if !actionable || !interaction.AllowCustom {
+		return
+	}
+	// 使用单行控件的提交事件，避免把 IME 的确认键误当成回复。
+	send := func() {
+		if answer := strings.TrimSpace(state.answer); answer != "" {
+			submit("", answer)
+		}
+	}
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		label := locales.ModelCustom()
+		input := ui.TextInput(c, &state.answer).Grow(1).Label(label).Placeholder(label).
+			DescribedBy(question).ReadOnly(busy).OnSubmit(send)
+		if focus {
+			input.Focus()
+		}
+		canSend := !busy && strings.TrimSpace(state.answer) != ""
+		actionCursor(ui.PrimaryButton(c, locales.ActionSend()).Disabled(!canSend), canSend).DescribedBy(question).OnClick(send)
+	})
+}

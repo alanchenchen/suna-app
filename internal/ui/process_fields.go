@@ -1,0 +1,205 @@
+package ui
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/alanchenchen/suna-app/internal/timeline"
+	"github.com/alanchenchen/suna-app/locales"
+)
+
+func toolOperation(locale string, tool *timeline.Entry) string {
+	msg := locales.In(locale)
+	p := tool.ToolParams
+	switch tool.Tool {
+	case "exec":
+		switch execOperation(tool) {
+		case "status":
+			return msg.ProcessCheckJob()
+		case "stop":
+			return msg.ProcessStopJob()
+		case "background":
+			return msg.ProcessBackgroundCommand()
+		case "run":
+			return msg.ProcessRunCommand()
+		}
+	case "readfile":
+		return msg.ProcessReadFile()
+	case "read_image":
+		return msg.ProcessReadImage()
+	case "listdir":
+		return msg.ProcessListFolder()
+	case "writefile", "editfile":
+		switch tool.ToolFeedback.FileOperation {
+		case "created":
+			return msg.ProcessCreateFile()
+		case "appended":
+			return msg.ProcessAppendFile()
+		case "unchanged":
+			return msg.ProcessFileUnchanged()
+		}
+		if tool.Tool == "editfile" {
+			return msg.ProcessEditFile()
+		}
+		mode, _ := p["mode"].(string)
+		if tool.ToolFeedback.FileOperation == "" {
+			// 无结果时仅描述请求的写入方式，不推断默认写入是否创建了文件。
+			switch mode {
+			case "create_new":
+				return msg.ProcessCreateFile()
+			case "append":
+				return msg.ProcessAppendFile()
+			}
+		}
+		return msg.ProcessWriteFile()
+	case "filesystem":
+		switch filesystemAction(tool) {
+		case "stat":
+			return msg.ProcessInspectPath()
+		case "mkdir":
+			return msg.ProcessCreateFolder()
+		case "move":
+			return msg.ProcessMovePath()
+		case "copy":
+			return msg.ProcessCopyPath()
+		case "remove":
+			return msg.ProcessRemovePath()
+		}
+	case "http":
+		// HTTP 默认 GET；方法为稳定枚举，不回显 URL 或 headers/body。
+		method, valid := p["method"].(string)
+		method = strings.ToUpper(strings.TrimSpace(method))
+		if _, present := p["method"]; p != nil && method == "" && (!present || valid) {
+			method = "GET"
+		}
+		switch method {
+		case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE":
+			return msg.ProcessNetwork() + " · " + method
+		}
+	case "skill_start":
+		return msg.ProcessSkillStart()
+	}
+	if server, name, ok := processMCPNames(tool.Tool); ok {
+		return humanMCPName(name) + " (" + humanMCPName(server) + ")"
+	}
+	return toolCategory(tool.Tool).label(locale)
+}
+
+// execOperation 区分同一个 exec 工具的不同动作，避免把轮询或停止算成执行命令。
+func execOperation(tool *timeline.Entry) string {
+	p := tool.ToolParams
+	action := tool.ToolFeedback.Action
+	if p != nil {
+		if param, present := p["action"]; present {
+			action, _ = param.(string)
+			if action == "background" { // 不是公开的 wire action。
+				return ""
+			}
+		} else {
+			action = "run"
+		}
+	}
+	if action == "run" {
+		if background, _ := p["background"].(bool); background || (p == nil && tool.ToolFeedback.JobID != "") {
+			return "background"
+		}
+	}
+	return action
+}
+
+func filesystemAction(tool *timeline.Entry) string {
+	if tool.ToolFeedback.Action != "" {
+		return tool.ToolFeedback.Action
+	}
+	action, _ := tool.ToolParams["action"].(string)
+	return action
+}
+
+// 常规历史不是审批界面：只展示明确允许的目标，不回显参数、命令参数、查询、URL 或结果。
+func toolTarget(tool *timeline.Entry) string {
+	p := tool.ToolParams
+	path, _ := p["path"].(string)
+	switch tool.Tool {
+	case "exec":
+		switch execOperation(tool) {
+		case "run", "background":
+			command, _ := p["command"].(string)
+			return safeCommandExecutable(command)
+		}
+	case "readfile", "listdir", "writefile", "editfile", "search":
+		return localTargetName(path)
+	case "read_image":
+		source, _ := p["source"].(string)
+		return localTargetName(source)
+	case "filesystem":
+		source := localTargetName(path)
+		if action := filesystemAction(tool); action == "move" || action == "copy" {
+			dest, _ := p["destination"].(string)
+			target := localTargetName(dest)
+			switch {
+			case source != "" && target != "":
+				return source + " → " + target
+			case target != "":
+				return "… → " + target
+			case source != "":
+				return source + " → …"
+			}
+		}
+		return source
+	}
+	return ""
+}
+
+func localTargetName(p string) string {
+	// 只保留本地路径的叶名；排除 URL、UNC、隐藏文件及常见凭据路径。
+	p = strings.ReplaceAll(p, "\\", "/")
+	if len(p) >= 3 && p[1:3] == ":/" && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) {
+		p = p[2:]
+	}
+	if strings.ContainsAny(p, ":@?#%=<>") || strings.HasPrefix(p, "//") || strings.ContainsFunc(p, unicode.IsControl) {
+		return ""
+	}
+	p = strings.TrimRight(p, "/")
+	for part := range strings.SplitSeq(p, "/") {
+		if part != "." && part != ".." && (strings.HasPrefix(part, ".") || sensitiveProcessName(part)) {
+			return ""
+		}
+	}
+	name := p[strings.LastIndexByte(p, '/')+1:]
+	if name == "." || name == ".." || !safeProcessName(name, true) {
+		return ""
+	}
+	return name
+}
+
+func sensitiveProcessName(name string) bool {
+	name = strings.ToLower(name)
+	for _, hint := range []string{"credential", "password", "passwd", "secret", "token", "api_key", "api-key", "apikey", "private_key", "private-key", "id_ed25519", "id_ecdsa", "id_rsa"} {
+		if strings.Contains(name, hint) {
+			return true
+		}
+	}
+	for _, ext := range []string{".pem", ".key", ".p12", ".pfx"} {
+		if strings.HasSuffix(name, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func safeSkillName(name string) string {
+	if safeProcessName(name, false) && !strings.HasPrefix(name, ".") && !sensitiveProcessName(name) {
+		return name
+	}
+	return ""
+}
+
+func safeProcessName(name string, spaces bool) bool {
+	if name == "" || len(name) > 320 || utf8.RuneCountInString(name) > 80 || strings.TrimSpace(name) != name {
+		return false
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != '.' && r != '-' && r != '_' && !(spaces && r == ' ')
+	})
+}

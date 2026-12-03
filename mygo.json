@@ -1,0 +1,20 @@
+{
+  "name": "Suna",
+  "identifier": "com.alanchenchen.suna",
+  "version": "0.1.0",
+  "out": "build",
+  "macos": {
+    "minimumSystemVersion": "12.0"
+  },
+  "windows": {
+    "installerInclude": "packaging/windows-uninstall.nsh"
+  },
+  "updates": {
+    "publicKey": "TY11AjYHt2x6JPN8h8JqMRVL8qOmQOwk4w/eqLNp7sc=",
+    "github": "alanchenchen/suna-app"
+  },
+  "i18n": {
+    "dir": "locales",
+    "source": "en"
+  }
+}

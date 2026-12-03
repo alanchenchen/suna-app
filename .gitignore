@@ -1,52 +1,17 @@
-# Dependencies
-node_modules/
-.pnpm-store/
+# 构建产物
+/build/
+/.mygo/
 
-# Frontend output and local tooling
-frontend/dist/
-frontend/.vite/
-frontend/.env
-frontend/.env.*
-!frontend/.env.example
+# 更新签名私钥：绝不进仓库，只上传到 GitHub Actions secrets
+/update-keys/
+mygo-update.key
+mygo/update-keys/
 
-# Go output, coverage, and local development state
-bin/
-coverage/
-*.test
-*.out
-*.prof
-*.coverprofile
+# 测试渲染的快照图（SNAPSHOT=1 go test -run TestSnapshot 生成）
+/internal/ui/snap-*.png
 
-# Staged frontend assets are generated for release builds. Keep the tracked
-# placeholder so the go:embed pattern remains valid in clean checkouts.
-gateway/internal/webassets/dist/*
-!gateway/internal/webassets/dist/.gitkeep
-
-# Gateway local state, logs, and development certificates
-.gateway/
-*.log
-*.pem
-*.key
-
-# Editors and operating systems
+# 开发工具
 .DS_Store
-.AppleDouble
-.LSOverride
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
 
-# Package manager and debugger logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-
-# Release and desktop packaging output
-/dist/
-frontend/src-tauri/target/
-frontend/src-tauri/gen/
-.tmp-*
+# 静态官网无构建产物
+/website/*.tmp

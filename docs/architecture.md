@@ -1,88 +1,112 @@
 # Architecture
 
-Suna App is a standalone GUI client for an installed Suna Runtime. It has its own source repository, dependencies, CI, release artifacts and user-facing UI, while Suna Runtime remains responsible for all Agent business semantics.
+Suna App is a standalone desktop client for an installed Suna Runtime. It has its own repository, build and release line, while the Runtime owns all Agent semantics.
 
-## System boundary
+## Boundary
 
 ```text
-┌──────────────────────────────────────┐
-│              Suna App                │
-│                                      │
-│  React Web / PWA                     │
-│          │ HTTP + WebSocket          │
-│  Go Gateway                           │
-│          │ public TCP NDJSON protocol│
-└──────────┼───────────────────────────┘
-           │
-┌──────────▼───────────────────────────┐
-│            Suna Runtime              │
-│                                      │
-│  CLI / TUI / daemon                  │
-│  Session / Agent / Runner / Guard    │
-│  tools / attachments / MCP / Skills  │
-└──────────────────────────────────────┘
+┌──────────────────────────────────────────┐
+│               Suna App                   │
+│                                          │
+│  MyGo native UI (Go, GPU)                │
+│          │                               │
+│  internal/app  ←  orchestration          │
+│          │                               │
+│  internal/runtime  ← TCP NDJSON client   │
+└──────────┼───────────────────────────────┘
+           │ public Suna TCP NDJSON protocol
+┌──────────▼───────────────────────────────┐
+│            Suna Runtime                  │
+│  daemon / Agent / Runner / Guard         │
+│  tools / memory / MCP / Skills           │
+└──────────────────────────────────────────┘
 ```
 
-Suna App never imports Runtime private Go packages and never reads Runtime storage directly.
+The App never imports Runtime private packages, never reads Runtime storage directly, and never starts a second Agent runtime.
 
-## Runtime connection
-
-The Gateway follows the documented third-party client flow:
-
-1. discover or start the installed Runtime with `suna serve --json`;
-2. read the returned authoritative `tcp_endpoint`;
-3. open a TCP connection and send `runtime.hello` as the first request;
-4. verify the advertised capability catalog: the runtime must declare the
-   required methods (`session.list`, `session.attach`, `session.create`,
-   `agent.sendMessage`) in `catalog.methods`;
-5. expose approved public session, agent, Guard and AskUser methods and notifications through local HTTP and SSE.
-
-The endpoint is loopback-only. The browser only talks to Gateway; it never accesses Runtime TCP directly.
-
-## Ownership
+## Layers
 
 | Layer | Owns | Must not own |
 |---|---|---|
-| Runtime | session state, Agent runs, Guard, tools, persistence, attachments | browser delivery or Web UI state |
-| Gateway | Runtime discovery, public protocol client, browser contract, validation, auth, cancellation and reconnect adaptation | Agent policy, Guard decisions, storage or model execution |
-| Frontend | UI state, responsive rendering, drafts and user interactions | local filesystem, Runtime credentials, protocol persistence |
+| `internal/protocol` | public wire types, method names | business logic, retries |
+| `internal/runtime` | process discovery, launch, TCP framing, install and uninstall | session or agent semantics |
+| `internal/session` | session catalog, attach/detach, session methods | timeline rendering |
+| `internal/timeline` | delta merge, tool rows, Guard/AskUser, run lifecycle | connection lifecycle |
+| `internal/app` | cross-layer orchestration, reconnect, current session, updates | rendering |
+| `internal/ui` | MyGo views, theme, motion | business state |
 
-## Initial product scope
+Dependency direction is strictly downward: `ui → app → {session, timeline} → runtime → protocol`. No layer imports a layer above it.
 
-The first usable increment is a loopback-only browser client with:
+`main.go` only wires: application lifecycle, windows, menus, and the platform uninstall entry points.
 
-- clear Runtime discovery and compatibility status;
-- Session list, create and attach;
-- streamed chat output and run lifecycle;
-- Guard and AskUser actions;
-- stop/retry state and reconnect handling.
+## Connection
 
-Remote exposure, pairing, PWA installation, image upload, desktop packaging and a full event replay cursor are later increments. They must be added through explicit public contracts, never as Gateway-only shortcuts.
+1. Discover the Runtime: `PATH`, then well-known install locations, then the App-managed `~/.suna/suna`.
+2. Run `suna serve --json` and read the authoritative `tcp_endpoint`. Never hardcode a port: the daemon falls back to a random loopback port when the default is taken.
+3. Open a TCP connection and send `runtime.hello` as the first request.
+4. Validate the capability catalog. `session.list`, `session.attach`, `session.create` and `agent.sendMessage` are required; a missing one means incompatible, not "probably fine".
+5. Reject non-loopback endpoints. The transport has no TLS and no authentication, so it is for trusted local processes only.
 
-## Development topology
+Optional features are gated on the catalog, never on a version number. A method or notification that is absent is reported as unsupported instead of being attempted.
 
-Development uses a locally installed Suna Runtime release, not the Runtime source checkout:
+## Event routing
 
-```text
-installed suna release
-        ↑
-Gateway
-        ↑
-Vite dev server / HMR
-        ↑
-browser
-```
-
-Vite proxies browser HTTP and SSE traffic to Gateway. Browser code must not use a separate direct Runtime connection in development.
-
-## Release topology
-
-Suna App and Suna Runtime are independently versioned and released. Compatibility is capability-based:
+One connection, one notification callback:
 
 ```text
-Suna App requires catalog methods: session.list, session.attach, session.create, agent.sendMessage
-Runtime advertises catalog methods via runtime.hello
-→ compatible when the required methods are present
+read goroutine
+   ├─ has id      → response, matched to the pending request by id
+   └─ has method  → notification
+                       ├─ timeline: agent.*, session.user_message, session.compact_state
+                       ├─ session:  session.updated
+                       └─ app:      config.state, memory.state, mcp.updated, skill.*
 ```
 
-A release embeds the built frontend assets in the `suna-app` Gateway artifact. It never embeds the frontend in the `suna` Runtime artifact.
+Responses and notifications share a socket but not an order. The client matches responses by `id`, routes notifications by `method`, and never assumes one arrives before the other. Unknown methods are ignored so a newer Runtime does not break an older App.
+
+## State ownership
+
+The Runtime is the only source of truth. On attach, reconnect or session switch the App rebuilds its timeline from the `session.attach` snapshot and keeps no second history.
+
+- Timeline entries are immutable once published; a change produces a new entry version.
+- Streaming deltas are merged in the order the Runtime sends them. The App does not add a delay of its own.
+- The history projection is cached per timeline revision, so unchanged rows are reused across frames.
+- Context compaction changes what the Runtime sends to the model, not the transcript on screen. On `session.compact_state: applied` the App updates the context meter and records the result; it does not reattach or rewrite messages.
+- The App does not hold model credentials or execute models.
+
+Appearance is the one exception: the App always follows the system light/dark setting and never reads or writes `config.theme`. That field is the TUI's theme name (`~/.suna/themes/*.toml`); writing `light`/`dark` there would overwrite a user's custom theme.
+
+## Reconnect
+
+The daemon exits roughly two seconds after the last client leaves. Reconnecting therefore re-runs `suna serve --json` before dialing, rather than retrying the stale endpoint.
+
+The App does not cancel a run on disconnect or exit. The Runtime may cancel a run that is waiting for approval or an answer when the last attached client leaves, as the public detach contract describes. After reconnecting, the App attaches and restores from the authoritative snapshot.
+
+## Updates
+
+Two independent paths:
+
+- **App update** — signed MyGo manifest from GitHub Releases. The App verifies the archive and restarts into the new build.
+- **Runtime update** — only after that relaunch, and only for the App-managed binary. The installer verifies the archive checksum, re-checks that the connected process is the one it owns, waits for it to exit, and replaces the file. A busy Runtime, another client, or an unverifiable process leaves the old version in place.
+
+Ordinary launches do not check for Runtime upgrades, and a separately installed Runtime is never replaced.
+
+## Uninstall
+
+Uninstalling is a platform entry point over one shared cleanup path:
+
+- **macOS**: a menu item moves the bundle to the Trash, then cleans known App files.
+- **Windows**: the NSIS uninstaller runs `Suna.exe --suna-uninstall=…` before removing the install folder.
+
+Rules:
+
+- Only known App files are removed; user directories are never scanned.
+- A managed Runtime is removed only when an installation receipt matches the file identity and contents and no Runtime process is running. Anything unverified is kept.
+- `~/.suna` is kept by default. Deleting it requires an explicit opt-in and a second confirmation, because it is shared with the terminal client.
+- Silent Windows uninstall never deletes shared data.
+
+## Packaging
+
+App and Runtime are released independently. The App ships alone and manages a Runtime install only when none is found.
+
+Release artifacts per target: macOS `.app` + `.dmg`, Windows `.exe` + NSIS installer, plus update archives and manifests. The installer does not bundle the Runtime.

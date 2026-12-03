@@ -1,0 +1,118 @@
+package ui
+
+import (
+	"fmt"
+	"image/color"
+	"strconv"
+
+	"github.com/alanchenchen/suna-app/internal/protocol"
+	"github.com/alanchenchen/suna-app/internal/timeline"
+	"github.com/alanchenchen/suna-app/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+// usageSummary 把用量、后台摘要和手动压缩放在同一个入口。
+func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.CompactState, compact func(), canCompact, narrow bool) {
+	msg := locales.In(c.Locale())
+	label, text := msg.UsageContext(), msg.UsageContext()
+	pct := u.ContextPercent()
+	if u.ContextWindow > 0 {
+		label = msg.UsageContextSummary(strconv.Itoa(pct))
+		text = label
+		if narrow {
+			text = strconv.Itoa(pct) + "%"
+		}
+	}
+	short, detail := compactContextStatus(msg, state)
+	tooltip := label
+	if short != "" {
+		tooltip += " · " + short
+	}
+	button := quietAction(c, theme, label, true).AlignItems(ui.Center).Gap(6).Shrink(0)
+	open := ui.Local(button, "usage-details", func() bool { return false })
+	ink := theme.TextMuted
+	if pct >= 90 {
+		ink = theme.Danger
+	}
+	button.Tooltip(tooltip).Expanded(*open).Children(func() {
+		contextMeter(c, theme, pct, ink)
+		if !narrow || u.ContextWindow > 0 {
+			ui.Text(c, text).SingleLine().FontSize(hintFontSize).TextColor(nrgba(ink))
+		}
+		if short != "" {
+			if narrow {
+				ui.Box(c).Size(5, 5).Radius(3).Role(ui.RoleNone).Background(nrgba(theme.Accent))
+			} else {
+				ui.Text(c, "· "+short).SingleLine().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+			}
+		}
+	})
+	button.OnClick(func() { *open = !*open })
+	if !*open {
+		return
+	}
+	ui.PopoverBase(c, button, open, func(panel ui.Element) {
+		panel.AttachTo(button, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, 8, 0).
+			Label(msg.UsageContext()).Width(282).MaxWidthPercent(92).Padding(14).Gap(12).Radius(12).
+			Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border)).Shadow(0, 6, 24, 0, nrgba(theme.Shadow))
+		ui.Text(c, msg.UsageContext()).Role(ui.RoleHeading).Bold().FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+		ui.Column(c).FillWidth().Padding(10).Gap(7).Radius(8).Background(nrgba(theme.Surface)).Children(func() {
+			if u.ContextWindow > 0 {
+				usageDetail(c, theme, msg.UsageContextEstimate(), fmt.Sprintf("%d%%", pct))
+				ui.Box(c).FillWidth().Height(5).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(r, nrgba(theme.BorderStrong), 3)
+					if pct > 0 {
+						r.W *= float32(min(pct, 100)) / 100
+						fill := theme.Accent
+						if pct >= 90 {
+							fill = theme.Danger
+						}
+						p.Fill(r, nrgba(fill), 3)
+					}
+				})
+				ui.Text(c, fmt.Sprintf("%s / %s", formatTokens(u.ContextTokens), formatTokens(u.ContextWindow))).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+			} else {
+				ui.Text(c, msg.UsageContextUnknown()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+			}
+			if detail != "" {
+				ui.Text(c, detail).FillWidth().Role(ui.RoleStatus).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+			}
+		})
+		if u.InputTokens > 0 || u.OutputTokens > 0 || u.CacheReadTokens > 0 || u.TokensPerSec > 0 {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, msg.UsageLatestRequest()).FontSize(hintFontSize).Bold().TextColor(nrgba(theme.TextMuted))
+				usageDetail(c, theme, msg.UsageInput(), formatTokens(u.InputTokens))
+				usageDetail(c, theme, msg.UsageOutput(), formatTokens(u.OutputTokens))
+				usageDetail(c, theme, msg.UsageCacheHitRate(), cacheHitLabel(msg, u))
+				if u.TokensPerSec > 0 {
+					usageDetail(c, theme, msg.UsageSpeed(), fmt.Sprintf("%.0f t/s", u.TokensPerSec))
+				}
+			})
+		}
+		if compact != nil {
+			ui.Box(c).FillWidth().Height(1).Background(nrgba(theme.Border))
+			quietTextAction(c, theme, msg.ActionCompactManually(), canCompact).Justify(ui.Start).FillWidth().OnClick(func() {
+				*open = false
+				compact()
+			})
+		}
+	})
+}
+
+// 容量条表示已用上下文，不使用时钟或类似倒计时的圆环。
+func contextMeter(c *ui.Context, theme Theme, percent int, ink color.NRGBA) {
+	ui.Box(c).Size(17, 8).Shrink(0).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Stroke(r, nrgba(theme.BorderStrong), 1, 2.5)
+		if percent > 0 {
+			fill := ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: (r.W - 3) * float32(min(percent, 100)) / 100, H: r.H - 3}
+			p.Fill(fill, nrgba(ink), min(1.25, fill.W/2))
+		}
+	})
+}
+
+func usageDetail(c *ui.Context, theme Theme, label, value string) {
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).Grow(1).MinWidth(0).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		ui.Text(c, value).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
+	})
+}

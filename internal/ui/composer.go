@@ -1,0 +1,543 @@
+package ui
+
+import (
+	"bytes"
+	"fmt"
+	"image/color"
+	"image/png"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/alanchenchen/suna-app/internal/protocol"
+	"github.com/alanchenchen/suna-app/internal/timeline"
+	"github.com/alanchenchen/suna-app/locales"
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+)
+
+// Composer 是输入区：一个浮起的输入卡片 + 圆形发送按钮。
+//
+// 它是界面上唯一有实体感的元素：白底、柔和投影、圆角。
+// 其余部分靠排版与留白，不用卡片。
+type Composer struct {
+	draft string
+	// focus 表示输入框应获得焦点。
+	focus bool
+	// sendT 是发送按钮的强调程度（0..1），随草稿有无平滑过渡。
+	sendT float32
+	// attachments 是待发送的图片，发送后清空。图片先留在内存，
+	// 等会话创建后再写入附件目录，避免空会话与暂存文件。
+	attachments []attachment
+	// stagedChat hides the attached chat until the new draft's first send is accepted.
+	stagedChat bool
+	// createdSessionID is retained after a failed first send so retry does not create another chat.
+	createdSessionID string
+	parkedChat       *stagedComposerDraft
+	chatDrafts       map[string]composerDraft
+	// action carries a completion from the worker. Only the view thread applies it.
+	action       <-chan func()
+	cancellingID string
+	// dragOver 表示有文件悬停在输入区上方。
+	dragOver bool
+	// onResume 是失败后继续 run 的回调，由 Screen 注入。
+	onResume func(runID string)
+	// onSteerRemove 是撤回排队消息的回调，由 Screen 注入。
+	onSteerRemove func(id string)
+}
+
+type composerDraft struct {
+	text   string
+	images []attachment
+}
+
+type stagedComposerDraft struct {
+	composerDraft
+	cwd       string
+	sessionID string
+	modelRef  string
+}
+
+func (c *Composer) rememberDraft(sessionID string) {
+	if sessionID == "" || c.stagedChat {
+		return
+	}
+	if c.draft == "" && len(c.attachments) == 0 {
+		delete(c.chatDrafts, sessionID)
+		return
+	}
+	if c.chatDrafts == nil {
+		c.chatDrafts = make(map[string]composerDraft)
+	}
+	c.chatDrafts[sessionID] = composerDraft{c.draft, c.attachments}
+}
+
+func (c *Composer) restoreDraft(sessionID string) {
+	draft := c.chatDrafts[sessionID]
+	delete(c.chatDrafts, sessionID)
+	c.draft, c.attachments = draft.text, draft.images
+	c.focus = true
+}
+
+func (c *Composer) busy() bool { return c.action != nil }
+
+// startAction runs I/O without touching view state. Notify requests a frame
+// after the result is ready; finishAction applies it at the start of that frame.
+func (c *Composer) startAction(notify func(), work func() func()) {
+	done := make(chan func(), 1)
+	c.action = done
+	go func() {
+		done <- work()
+		notify()
+	}()
+}
+
+func (c *Composer) finishAction() {
+	select {
+	case apply := <-c.action:
+		c.action = nil
+		apply()
+	default:
+	}
+}
+
+// NewComposer 创建输入区。
+func NewComposer() *Composer { return &Composer{focus: true} }
+
+// Draft 返回当前草稿。
+func (c *Composer) Draft() string { return c.draft }
+
+// Attachments 返回待发送的图片。
+func (c *Composer) Attachments() []attachment { return c.attachments }
+
+// Clear 清空草稿与附件。
+func (c *Composer) Clear() {
+	c.draft = ""
+	c.attachments = nil
+}
+
+// View 绘制输入区。
+func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steering []*timeline.Steering, interactionPending bool, onSend func(text string), onSteer func(text string), onCancel func(), padding float32, footer ...func()) {
+	blocked := c.inputBlocked(run, interactionPending)
+	c.advance()
+
+	ui.Column(ctx).FillWidth().Gap(10).Padding(0, padding).Children(func() {
+		card := ui.Column(ctx).FillWidth().MinHeight(composerHeight).Radius(composerRadius).
+			Background(nrgba(c.cardBackground(theme))).
+			Border(1, nrgba(c.cardBorder(theme))).
+			// 柔和投影：让输入框从背景里浮起来，而不是贴在上面。
+			Shadow(0, 4, 14, 0, nrgba(theme.Shadow))
+
+		// 拖拽：文件悬停时高亮卡片，松开后收集图片路径。
+		c.dragOver = false
+		if !blocked {
+			c.dragOver = card.FileDragOver()
+			if dropped := card.DroppedFiles(); len(dropped) > 0 {
+				c.addImages(imageAttachments(dropped))
+			}
+		}
+
+		card.Children(func() {
+			// 多行时让文本区撑高卡片，而不拉伸按钮；单行总高度仍是 60。
+			ui.Row(ctx).FillWidth().Padding(12, sendInset).
+				AlignItems(ui.Center).Gap(10).Children(func() {
+				c.input(ctx, theme, run, blocked, onSend, onSteer)
+				c.actionButton(ctx, theme, run, blocked, onSend, onSteer, onCancel)
+			})
+			ui.Column(ctx).FillWidth().Padding(0, sendInset, 0, sendInset).Children(func() {
+				c.attachmentChips(ctx, theme)
+				onRemove := c.onSteerRemove
+				if blocked {
+					onRemove = nil
+				}
+				c.steeringChips(ctx, theme, steering, onRemove)
+			})
+			for _, draw := range footer {
+				draw()
+			}
+		})
+	})
+}
+
+func (c *Composer) inputBlocked(run *timeline.Run, interactionPending bool) bool {
+	return c.busy() || composerRunBlocked(run, interactionPending) || c.cancelPending(run)
+}
+
+// addImages 把图片加入待发送列表，按内容去重。
+func (c *Composer) addImages(images []attachment) {
+	for _, image := range images {
+		if len(image.Data) == 0 {
+			continue
+		}
+		duplicate := false
+		for _, existing := range c.attachments {
+			if bytes.Equal(existing.Data, image.Data) {
+				duplicate = true
+				break
+			}
+		}
+		if duplicate {
+			continue
+		}
+		image.thumbnail = decodeDraftThumb(image.Data)
+		c.attachments = append(c.attachments, image)
+	}
+}
+
+// cardBackground 返回卡片底色；拖拽悬停时用 accent 极淡着色。
+func (c *Composer) cardBackground(theme Theme) color.NRGBA {
+	if c.dragOver {
+		return blend(theme.SurfaceRaised, theme.AccentSoft, 0.7)
+	}
+	return theme.SurfaceRaised
+}
+
+// cardBorder 返回卡片描边；拖拽悬停时用 accent 强调。
+func (c *Composer) cardBorder(theme Theme) color.NRGBA {
+	if c.dragOver {
+		return theme.Accent
+	}
+	return theme.Border
+}
+
+// attachmentChips 绘制待发送的图片缩略图与文件名。
+func (c *Composer) attachmentChips(ctx *ui.Context, theme Theme) {
+	if len(c.attachments) == 0 {
+		if c.dragOver {
+			ui.Text(ctx, locales.DragHint()).FontSize(hintFontSize).TextColor(nrgba(theme.Accent))
+		}
+		return
+	}
+	ui.Row(ctx).Gap(8).Children(func() {
+		for i := range c.attachments {
+			c.attachmentChip(ctx, theme, i)
+		}
+	})
+}
+
+// attachmentChip 绘制一张待发送图片的缩略卡片。
+func (c *Composer) attachmentChip(ctx *ui.Context, theme Theme, index int) {
+	image := c.attachments[index]
+	chip := ui.Column(ctx).Gap(4).Padding(6).Radius(8).
+		Background(nrgba(theme.Surface)).AlignItems(ui.Center)
+	chip.Children(func() {
+		if !drawThumb(ctx, theme, image.thumbnail, draftThumbSide) {
+			ui.Text(ctx, truncateName(image.Name, 12)).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+		}
+		ui.Row(ctx).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Text(ctx, truncateName(image.Name, 12)).FontSize(11).TextColor(nrgba(theme.TextFaint))
+			quietGlyphAction(ctx, theme, "×", locales.ActionRemoveAttachment(), !c.busy()).OnClick(func() {
+				if !c.busy() {
+					c.attachments = slices.Delete(c.attachments, index, index+1) // 同时清空切片尾部的附件引用。
+				}
+			})
+		})
+	})
+}
+
+// truncateName 把过长的文件名截断，保留扩展名。
+func truncateName(name string, maxRunes int) string {
+	runes := []rune(name)
+	if len(runes) <= maxRunes {
+		return name
+	}
+	ext := filepath.Ext(name)
+	keep := maxRunes - len([]rune(ext)) - 1
+	if keep <= 0 {
+		return string(runes[:maxRunes])
+	}
+	return string(runes[:keep]) + "…" + ext
+}
+
+// advance 推进发送按钮的颜色过渡。
+//
+// 用简单的指数逼近而不是弹簧：按钮颜色变化应该安静，不该有弹跳感。
+func (c *Composer) advance() {
+	target := float32(0)
+	if strings.TrimSpace(c.draft) != "" || len(c.attachments) > 0 {
+		target = 1
+	}
+	if c.sendT == target {
+		return
+	}
+	const step float32 = 0.22
+	if c.sendT < target {
+		c.sendT = min(1, c.sendT+step)
+		return
+	}
+	c.sendT = max(0, c.sendT-step)
+}
+
+// input 绘制无边框输入框：卡片本身承担背景与描边。
+//
+// 运行中提交变成 steering（排队到下一安全边界），否则新建一条消息。
+func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, onSend func(string), onSteer func(string)) {
+	msg := locales.In(ctx.Locale())
+	placeholder := msg.InputPlaceholder()
+	// 只读原因由输入卡统一说明，不在占位符里重复。
+	if run.Active() && !blocked {
+		placeholder = msg.InputPlaceholderSteering()
+	}
+	// Base 不带默认的最小高度；按实际换行增高，六行后在文本区内滚动。
+	input := ui.TextAreaBase(ctx, &c.draft).
+		Placeholder(placeholder).
+		Label(placeholder).
+		ReadOnly(blocked).
+		Grow(1).
+		Lines(1, 6).
+		FontSize(bodyFontSize).
+		Padding(0, 2).
+		FocusRingColor(nrgba(theme.Accent))
+	if c.focus {
+		input.Focus()
+		c.focus = false
+	}
+	if !blocked {
+		input.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key != ui.KeyEnter || k.Mods != 0 {
+				return false // Shift+Enter 交给编辑器在光标处换行。
+			}
+			// 输入法优先处理组字按键。提交时读取编辑器里的最新文本，
+			// 它可能比下一帧才更新的绑定值更早收到输入法提交的文字。
+			c.submitText(k.Text(), run, onSend, onSteer)
+			return true
+		})
+		// 使用编辑器的粘贴事件，同时接住键盘和系统编辑菜单；
+		// 不另绑快捷键，避免与默认粘贴抢占或重复执行。
+		svc := ctx.Services()
+		input.OnPaste(func(string) bool { return c.pasteImage(svc) })
+	}
+}
+
+func (c *Composer) pasteImage(svc ui.Services) bool {
+	if c.busy() {
+		return true
+	}
+	// MyGo 将系统剪贴板支持的位图格式统一成 PNG。
+	data, err := svc.ReadClipboardData(transfer.PNG).Read(transfer.PNG)
+	if err != nil {
+		return false // 让编辑器在光标/选区处正常粘贴文本。
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return false
+	}
+	name := locales.ClipboardImageName(strconv.Itoa(cfg.Width), strconv.Itoa(cfg.Height))
+	c.addImages([]attachment{{Data: data, Name: name, Ext: ".png"}})
+	return true // 即使是重复图片，也消费粘贴，不额外插入剪贴板中的文本。
+}
+
+// actionButton 绘制发送、补充或停止按钮。
+//
+// 圆形实心按钮：有内容时是品牌色并带投影，空时是极淡的灰。
+// 运行中变成停止，用描边样式，避免与发送混淆。
+func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, onSend func(text string), onSteer func(text string), onCancel func()) {
+	if run.Active() {
+		// 运行中且草稿非空：按钮变成“插话”，与停止并排。
+		if strings.TrimSpace(c.draft) != "" {
+			msg := locales.In(ctx.Locale())
+			canSteer := !blocked && onSteer != nil && len(c.attachments) == 0
+			steer := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize / 2).
+				Role(ui.RoleButton).Label(msg.ActionSteer()).Disabled(!canSteer).
+				Background(nrgba(theme.Accent))
+			if canSteer {
+				steer.Cursor(ui.CursorPointer).Tooltip(msg.SteerHint())
+			}
+			steer.Children(func() {
+				ui.Column(ctx).Fill().Center().Children(func() {
+					ui.Text(ctx, "↑").Role(ui.RoleNone).FontSize(16).Bold().TextColor(nrgba(theme.Background))
+				})
+			})
+			steer.OnClick(func() { c.submitRun(run, onSend, onSteer) })
+		}
+
+		btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize/2).
+			Role(ui.RoleButton).Label(locales.ActionStop()).Disabled(blocked || onCancel == nil).
+			Background(nrgba(theme.Surface)).
+			Border(1, nrgba(theme.BorderStrong))
+		btn.Children(func() {
+			ui.Column(ctx).Fill().Center().Children(func() {
+				// 内嵌方块表示locales.ActionStop()，比文字更克制。
+				ui.Box(ctx).Size(10, 10).Radius(2).Background(nrgba(theme.TextMuted))
+			})
+		})
+		actionCursor(btn, !blocked && onCancel != nil).OnClick(onCancel)
+		return
+	}
+
+	// 按钮底色与箭头色随草稿有无平滑过渡。
+	bg := blend(theme.Surface, theme.Accent, c.sendT)
+	arrow := blend(theme.TextFaint, theme.Background, c.sendT)
+
+	canSend := !blocked && onSend != nil && (strings.TrimSpace(c.draft) != "" || len(c.attachments) != 0)
+	btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize / 2).
+		Role(ui.RoleButton).Label(locales.ActionSend()).Disabled(!canSend).
+		Background(nrgba(bg))
+	if canSend {
+		btn.Cursor(ui.CursorPointer).Tooltip(locales.EnterHint())
+	}
+	if c.sendT > 0.05 {
+		btn.Shadow(0, 2, 8, 0, nrgba(withAlpha(theme.Accent, uint8(0x50*c.sendT))))
+	}
+	btn.Children(func() {
+		ui.Column(ctx).Fill().Center().Children(func() {
+			ui.Text(ctx, "↑").FontSize(16).Bold().TextColor(nrgba(arrow))
+		})
+	})
+	btn.OnClick(func() { c.submitRun(run, onSend, onSteer) })
+}
+
+func composerRunBlocked(run *timeline.Run, interactionPending bool) bool {
+	return interactionPending || (run.Active() && (!run.CanControl || run.State == protocol.AgentRunCancelling ||
+		run.Phase == protocol.AgentRunPhaseGuard || run.Phase == protocol.AgentRunPhaseAsk))
+}
+
+func (c *Composer) cancelPending(run *timeline.Run) bool {
+	return run.Active() && c.cancellingID != "" && run.ID == c.cancellingID
+}
+
+// submitRun dispatches the draft without clearing it. A successful RPC
+// completion is the only place that clears the submitted content.
+func (c *Composer) submitRun(run *timeline.Run, onSend func(string), onSteer func(string)) {
+	c.submitText(c.draft, run, onSend, onSteer)
+}
+
+func (c *Composer) submitText(text string, run *timeline.Run, onSend func(string), onSteer func(string)) {
+	if c.busy() || composerRunBlocked(run, false) || c.cancelPending(run) {
+		return
+	}
+	if strings.TrimSpace(text) == "" {
+		text = ""
+	}
+	if run.Active() {
+		// The steering controller only supports text. Do not silently omit images.
+		if onSteer != nil && text != "" && len(c.attachments) == 0 {
+			onSteer(text)
+		}
+		return
+	}
+	if onSend != nil && (text != "" || len(c.attachments) != 0) {
+		onSend(text)
+	}
+}
+
+// statusLine 绘制运行状态，空闲时不占位。
+func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool) {
+	if run == nil {
+		return
+	}
+
+	switch run.State {
+	case protocol.AgentRunRetrying:
+		retryRunStatus(ctx, theme, run)
+		return
+	case protocol.AgentRunFailed:
+		failedRunStatus(ctx, theme, run, blocked, false, nil)
+		return
+	}
+
+	label := runStatusLabel(run)
+	if label == "" {
+		return
+	}
+
+	if run.Active() {
+		ui.Row(ctx).Gap(7).AlignItems(ui.Center).Children(func() {
+			// 等用户决策不是在后台工作：卡片已明确解释下一步，不再转圈。
+			if run.Stage != timeline.StageAsk && run.Stage != timeline.StageGuard {
+				ui.Spinner(ctx).FontSize(hintFontSize).TextColor(nrgba(theme.Accent)).Label(label)
+			}
+			ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+		})
+		return
+	}
+	ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+}
+
+// runStatusLabel 把 run 状态翻译成一句话。
+func runStatusLabel(run *timeline.Run) string {
+	if run == nil {
+		return ""
+	}
+	switch run.State {
+	case protocol.AgentRunRetrying:
+		if run.Attempt > 0 {
+			return locales.RunRetrying(strconv.Itoa(run.Attempt))
+		}
+		return locales.RunRetryingShort()
+	case protocol.AgentRunCancelling:
+		return locales.RunCancelling()
+	case protocol.AgentRunFailed:
+		return locales.RunFailed()
+	case protocol.AgentRunCancelled:
+		return locales.RunCancelled()
+	case protocol.AgentRunDone:
+		return ""
+	}
+	if !run.Active() {
+		return ""
+	}
+	label := stageLabel(run.Stage, run.Phase)
+	if run.ElapsedMs > 0 {
+		label += " · " + formatDuration(time.Duration(run.ElapsedMs)*time.Millisecond)
+	}
+	return label
+}
+
+// stageLabel uses observed events first; snapshots may only have a protocol phase.
+func stageLabel(stage timeline.Stage, phase protocol.AgentRunPhase) string {
+	switch stage {
+	case timeline.StageWaitingModel:
+		return locales.PhasePreparingReply()
+	case timeline.StageReasoning:
+		return locales.PhaseThinking()
+	case timeline.StageReplying:
+		return locales.PhaseWritingReply()
+	case timeline.StageTool:
+		return locales.PhaseExecuting()
+	case timeline.StageWaitingAfterTool:
+		return locales.PhaseAfterTool()
+	case timeline.StageGuard:
+		return locales.ToolGuardWaiting()
+	case timeline.StageAsk:
+		return locales.PhaseWaitingAsk()
+	case timeline.StageCompact:
+		return locales.PhaseCompacting()
+	case timeline.StageSkill:
+		return locales.PhaseLoadingSkill()
+	case timeline.StageRetrying:
+		return locales.RunRetryingShort()
+	case timeline.StageCancelling:
+		return locales.RunCancelling()
+	}
+	return phaseLabel(phase)
+}
+
+// phaseLabel 把 run phase 翻译成用户能懂的动作描述。
+func phaseLabel(phase protocol.AgentRunPhase) string {
+	switch phase {
+	case protocol.AgentRunPhaseModel:
+		return locales.PhasePreparingReply()
+	case protocol.AgentRunPhaseTool:
+		return locales.PhaseExecuting()
+	case protocol.AgentRunPhaseGuard:
+		return locales.ToolGuardWaiting()
+	case protocol.AgentRunPhaseAsk:
+		return locales.PhaseWaitingAsk()
+	case protocol.AgentRunPhaseCompact:
+		return locales.PhaseCompacting()
+	case protocol.AgentRunPhaseSkill:
+		return locales.PhaseLoadingSkill()
+	}
+	return locales.PhaseRunning()
+}
+
+// formatDuration 把时长格式化成 3.2s / 1m12s。
+func formatDuration(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%.1fs", d.Seconds())
+	}
+	return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
+}

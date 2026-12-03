@@ -1,0 +1,579 @@
+package ui
+
+import (
+	"context"
+	"reflect"
+	"slices"
+
+	"github.com/alanchenchen/suna-app/internal/app"
+	"github.com/alanchenchen/suna-app/internal/protocol"
+	"github.com/alanchenchen/suna-app/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+// SettingsTab 是设置窗口的页签。
+type SettingsTab uint8
+
+const (
+	SettingsGeneral SettingsTab = iota
+	SettingsModels
+	SettingsAdvanced
+)
+
+// Settings 是设置窗口的根视图；视图状态只在本窗口的 UI 线程读写。
+type Settings struct {
+	app   *app.App
+	theme Theme
+	tab   SettingsTab
+
+	update       func(func())
+	closed       bool
+	cancel       context.CancelFunc
+	busy         bool
+	err          string
+	dismissError bool
+	saved        bool
+
+	// 只记录已加载资源的连接，不把旧连接标记为已加载。
+	resourcesFor       *protocol.HelloResult
+	resourceErrors     [3]error           // Skill, MCP, memory；仅属于 resourcesFor
+	openAttachmentPath func(string) error // nil 时使用系统打开器
+	workspace          workspaceEditor
+	versions           settingsVersions
+	memoryConfirm      memoryConfirmation
+	guard              guardProposal
+}
+
+// memoryConfirmation 保存用户确认时看到的连接和记忆快照，避免对变化后的数据操作。
+type memoryConfirmation struct {
+	open  bool
+	clear bool
+	hello *protocol.HelloResult
+	item  protocol.MemoryItem
+	items []protocol.MemoryItem
+}
+
+func copyMemories(items []protocol.MemoryItem) []protocol.MemoryItem {
+	copy := slices.Clone(items)
+	for i := range copy {
+		copy[i].Tags = slices.Clone(copy[i].Tags)
+	}
+	return copy
+}
+
+// NewSettings 创建设置视图。
+func NewSettings(a *app.App) *Settings {
+	return &Settings{app: a, theme: LightTheme(), workspace: workspaceEditor{pick: pickWorkspaceDirectory}}
+}
+
+// SetTheme 切换深浅色。
+func (s *Settings) SetTheme(theme Theme) { s.theme = theme }
+
+// BindWindow 将后台任务结果交给设置窗口自己的 Window.Update。
+func (s *Settings) BindWindow(update func(func())) { s.update = update }
+
+// Close 取消等待中的 RPC，不撤销 Runtime 已经提交的配置。
+func (s *Settings) Close() {
+	s.closed = true
+	s.versions.cancelCheck()
+	s.workspace.confirm = false
+	s.memoryConfirm = memoryConfirmation{}
+	s.guard = guardProposal{}
+	if s.cancel != nil {
+		s.cancel()
+	}
+}
+
+// View 绘制设置窗口。连接和 config.state 更新由 App 持有，因此每帧只读一份快照。
+func (s *Settings) View(c *ui.Context) {
+	c.SetTheme(mygoTheme(s.theme))
+	theme, config := s.theme, s.app.Config()
+	s.invalidateWorkspaceProposal(config)
+	s.invalidateMemoryConfirmation()
+	s.invalidateGuardProposal(config)
+	ui.Column(c).Fill().Background(nrgba(theme.Background)).Padding(16).Gap(16).Children(func() {
+		s.tabs(c)
+		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
+			ui.Column(c).FillWidth().Gap(12).Children(func() {
+				switch s.tab {
+				case SettingsModels:
+					s.models(c, theme, config)
+				case SettingsAdvanced:
+					s.advanced(c, theme, config)
+				default:
+					s.general(c, theme, config)
+				}
+				if s.busy {
+					ui.Text(c, locales.SettingsLoading()).FillWidth().TextColor(nrgba(theme.TextMuted))
+				}
+			})
+		})
+	})
+	s.confirmWorkspace(c, theme)
+	s.confirmMemory(c, theme)
+	s.confirmGuard(c, theme)
+	if s.dismissError {
+		c.CloseToast("settings-action-error")
+		s.dismissError = false
+	}
+	if s.saved {
+		c.AddToast(settingsToast("settings-action-success", locales.In(c.Locale()).SettingsUpdated(), "success"))
+		s.saved = false
+	}
+	s.versions.showFeedback(c)
+	if s.err != "" {
+		c.AddToast(settingsToast("settings-action-error", s.err, "error"))
+		s.err = ""
+	}
+	topToasts(c, theme, settingsToastTop)
+}
+
+// run 使设置操作串行；后台只处理请求，所有字段变更回到窗口线程。
+func (s *Settings) run(work func(context.Context) func()) {
+	if s.busy || s.closed || s.update == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	s.busy, s.err, s.cancel = true, "", cancel
+	s.dismissError = true
+	update := s.update
+	go func() {
+		defer cancel()
+		apply := work(ctx)
+		update(func() {
+			if s.closed {
+				return
+			}
+			s.busy, s.cancel = false, nil
+			apply()
+		})
+	}()
+}
+
+func (s *Settings) request(work func(context.Context) error) {
+	s.run(func(ctx context.Context) func() {
+		err := work(ctx)
+		return func() {
+			if err != nil {
+				s.err = err.Error()
+			} else {
+				s.saved = true
+			}
+		}
+	})
+}
+
+// tabs 绘制页签。
+func (s *Settings) tabs(c *ui.Context) {
+	msg := locales.In(c.Locale())
+	ui.Row(c).FillWidth().Height(settingsTabsHeight).Role(ui.RoleTabList).Gap(6).Children(func() {
+		s.tabButton(c, s.theme, SettingsGeneral, msg.SettingsGeneral())
+		s.tabButton(c, s.theme, SettingsModels, msg.SettingsModels())
+		s.tabButton(c, s.theme, SettingsAdvanced, msg.SettingsAdvanced())
+	})
+}
+
+func (s *Settings) tabButton(c *ui.Context, theme Theme, tab SettingsTab, label string) {
+	selected := s.tab == tab
+	button := quietTextAction(c, theme, label, !selected && !s.busy && !s.workspace.picking).Role(ui.RoleTab).AccessSelected(selected)
+	if selected {
+		button.Background(nrgba(theme.AccentSoft)).DimDisabled(false)
+	}
+	if button.Clicked() {
+		s.tab, s.err = tab, ""
+	}
+}
+
+// general 绘制通用页：语言、安全边界、附件、版本。
+//
+// 外观不在这里：App 只跟随系统亮暗，不读写 Runtime 的 theme（那是 TUI 的主题名）。
+//
+// 会话工作目录不在这里：共享工作区只是 Guard 的边界。
+func (s *Settings) general(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
+	ui.Column(c).FillWidth().Gap(18).Children(func() {
+		s.languageField(c, theme)
+		s.workspaceField(c, theme, config)
+		s.attachmentsField(c, theme)
+		s.versionsSection(c, theme)
+	})
+}
+
+// languageField 绘制语言选择：每个支持的语言一个按钮。
+//
+// 切换立即生效：视图是状态的纯函数，下一帧就重建为新语言。
+func (s *Settings) languageField(c *ui.Context, theme Theme) {
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, locales.SettingsLanguage()).FontSize(bodyFontSize).
+			TextColor(nrgba(theme.Text)).Grow(1)
+		current := c.Locale()
+		for _, option := range languageOptions() {
+			lang := option
+			selected := current == lang.Tag
+			button := quietTextAction(c, theme, lang.Label, !s.busy && !selected).Role(ui.RoleTab).AccessSelected(selected)
+			if selected {
+				button.Background(nrgba(theme.AccentSoft)).DimDisabled(false)
+			}
+			if button.Clicked() {
+				applyLanguage(lang.Tag)
+				s.app.NotifyChange()
+			}
+		}
+	})
+}
+
+// attachmentsField 只展示当前聊天的图片位置，不创建目录。
+func (s *Settings) attachmentsField(c *ui.Context, theme Theme) {
+	sessionID := s.app.CurrentSessionID()
+	dir, err := attachmentsDir(sessionID)
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Gap(2).Children(func() {
+			ui.Text(c, locales.SettingsAttachments()).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+			label := locales.SettingsAttachmentsNoChat()
+			if sessionID != "" {
+				label = locales.SettingsAttachmentsThisChat()
+				if err != nil {
+					label += " · " + err.Error()
+				}
+			}
+			ui.Text(c, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+		})
+		canOpen := sessionID != "" && err == nil && !s.busy
+		if quietTextAction(c, theme, locales.ActionOpenFolder(), canOpen).Clicked() && canOpen {
+			s.err = ""
+			open := s.openAttachmentPath
+			if open == nil {
+				open = openPath
+			}
+			if err := openAttachments(dir, open); err != nil {
+				s.err = err.Error()
+			}
+		}
+	})
+}
+
+// advanced 绘制高级页。
+func (s *Settings) advanced(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
+	if status := s.configUnavailable(); status != "" {
+		ui.Text(c, status).FillWidth().TextColor(nrgba(theme.TextMuted))
+		return
+	}
+	s.guardField(c, theme, config)
+	s.ensureResources()
+	// 不把尚未加载或属于旧连接的缓存当成当前连接的空列表。
+	hello := s.app.Hello()
+	if hello == nil || s.resourcesFor != hello {
+		if !s.busy {
+			ui.Text(c, locales.SettingsLoading()).FillWidth().TextColor(nrgba(theme.TextMuted))
+		}
+		return
+	}
+	ui.Column(c).FillWidth().Gap(16).Children(func() {
+		ui.Text(c, locales.SettingsAdvancedHint()).
+			FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		if hello.Catalog.HasMethod(protocol.MethodSkillList) {
+			if !s.resourceError(c, theme, 0, locales.SettingsSkillSection()) {
+				s.skillsSection(c, theme)
+			}
+		}
+		if !s.resourceError(c, theme, 1, locales.SettingsMCP()) {
+			s.mcpSection(c, theme)
+		}
+		if hello.Catalog.HasMethod(protocol.MethodMemoryList) {
+			if !s.resourceError(c, theme, 2, locales.SettingsMemorySection()) {
+				s.memorySection(c, theme)
+			}
+		}
+		if s.resourceErrors[0] != nil || s.resourceErrors[1] != nil || s.resourceErrors[2] != nil {
+			if quietTextAction(c, theme, locales.ActionRetry(), !s.busy && s.update != nil).Clicked() {
+				s.loadResources(hello)
+			}
+		}
+	})
+}
+
+// ensureResources 首次渲染高级页时异步加载 Skill / MCP / 记忆。
+func (s *Settings) ensureResources() {
+	hello := s.app.Hello()
+	if hello == nil || s.resourcesFor == hello || s.configUnavailable() != "" {
+		return
+	}
+	s.loadResources(hello)
+}
+
+func (s *Settings) loadResources(hello *protocol.HelloResult) {
+	s.run(func(ctx context.Context) func() {
+		// 三个列表互不依赖，分别记录结果；失败时不展示过期缓存。
+		var errs [3]error
+		if hello.Catalog.HasMethod(protocol.MethodSkillList) {
+			errs[0] = s.app.LoadSkills(ctx)
+		}
+		if hello.Catalog.HasMethod(protocol.MethodMCPList) {
+			errs[1] = s.app.LoadMCP(ctx)
+		}
+		if hello.Catalog.HasMethod(protocol.MethodMemoryList) {
+			errs[2] = s.app.LoadMemory(ctx)
+		}
+		return func() {
+			if s.app.Hello() != hello || s.configUnavailable() != "" {
+				return
+			}
+			s.resourcesFor, s.resourceErrors = hello, errs
+		}
+	})
+}
+
+func (s *Settings) resourceError(c *ui.Context, theme Theme, index int, label string) bool {
+	err := s.resourceErrors[index]
+	if err == nil {
+		return false
+	}
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, label).Role(ui.RoleHeading).FontSize(metaFontSize).Bold().TextColor(nrgba(theme.Text))
+		ui.Text(c, err.Error()).Role(ui.RoleAlert).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.Danger))
+	})
+	return true
+}
+
+// skillsSection 绘制 Skill 列表与开关。
+func (s *Settings) skillsSection(c *ui.Context, theme Theme) {
+	skills := s.app.Skills()
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, locales.SettingsSkillSection()).FontSize(metaFontSize).Bold().TextColor(nrgba(theme.Text))
+		if len(skills) == 0 {
+			ui.Text(c, locales.SettingsNoSkills()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+			return
+		}
+		for _, skill := range skills {
+			item := skill
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Grow(1).Gap(2).Children(func() {
+					ui.Text(c, item.Name).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
+					if item.Description != "" {
+						ui.Text(c, item.Description).FontSize(11).TextColor(nrgba(theme.TextFaint))
+					}
+				})
+				if !item.CanToggle {
+					ui.Text(c, locales.SettingsCannotToggle()).FontSize(11).TextColor(nrgba(theme.TextFaint))
+					return
+				}
+				label := locales.ActionEnable()
+				if item.Enabled {
+					label = locales.ActionDisable()
+				}
+				if quietTextAction(c, theme, label, !s.busy).Clicked() {
+					s.toggleSkill(item)
+				}
+			})
+		}
+	})
+}
+
+// mcpSection 使用每个 server 的公开操作，状态以 Runtime 推送为准。
+func (s *Settings) mcpSection(c *ui.Context, theme Theme) {
+	hello := s.app.Hello()
+	canList := hello != nil && hello.Catalog.HasMethod(protocol.MethodMCPList)
+	canToggle := canList && hello.Catalog.HasMethod(protocol.MethodMCPToggle) && !s.busy
+	canReload := canList && hello.Catalog.HasMethod(protocol.MethodMCPReload) && !s.busy
+	servers := s.app.MCPServers()
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, locales.SettingsMCP()).FontSize(metaFontSize).Bold().TextColor(nrgba(theme.Text))
+		if !canList {
+			ui.Text(c, locales.SettingsMCPUnsupported()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+			return
+		}
+		if !hello.Catalog.HasMethod(protocol.MethodMCPToggle) || !hello.Catalog.HasMethod(protocol.MethodMCPReload) {
+			ui.Text(c, locales.SettingsMCPActionsUnsupported()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+		}
+		if len(servers) == 0 {
+			ui.Text(c, locales.SettingsNoMCP()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+			return
+		}
+		for _, server := range servers {
+			item := server
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Grow(1).Gap(2).Children(func() {
+					ui.Text(c, item.Name).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
+					ui.Text(c, mcpStateLabel(item.State)).FontSize(11).TextColor(nrgba(theme.TextFaint))
+					if item.Error != "" {
+						ui.Text(c, item.Error).FontSize(11).TextColor(nrgba(theme.Danger))
+					}
+				})
+				label := locales.ActionDisable()
+				if item.State == protocol.MCPServerDisabled {
+					label = locales.ActionEnable()
+				}
+				enabled := item.Name != "" && (item.State == protocol.MCPServerDisabled || item.State == protocol.MCPServerActive || item.State == protocol.MCPServerError)
+				if quietTextAction(c, theme, label, enabled && canToggle).Clicked() && enabled && canToggle {
+					s.toggleMCP(item)
+				}
+				reloadEnabled := item.Name != "" && item.State == protocol.MCPServerActive && canReload
+				if quietTextAction(c, theme, locales.McpReload(), reloadEnabled).Clicked() && reloadEnabled {
+					s.reloadMCP(item.Name)
+				}
+			})
+		}
+	})
+}
+
+// memorySection 绘制记忆列表，带删除入口。
+func (s *Settings) memorySection(c *ui.Context, theme Theme) {
+	memories := s.app.Memory()
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.SettingsMemorySection()).FontSize(metaFontSize).Bold().
+				TextColor(nrgba(theme.Text)).Grow(1)
+			// 清空全部记忆：只列表非空时给入口，避免误触。
+			if len(memories) > 0 {
+				if quietTextAction(c, theme, locales.MemoryClear(), !s.busy).Clicked() {
+					s.proposeMemoryClear(memories)
+				}
+			}
+		})
+		if len(memories) == 0 {
+			ui.Text(c, locales.SettingsNoMemory()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+			return
+		}
+		for _, memory := range memories {
+			item := memory
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, item.Content).FontSize(metaFontSize).
+					TextColor(nrgba(theme.TextMuted)).Grow(1)
+				if quietTextAction(c, theme, locales.ActionDelete(), !s.busy).Clicked() {
+					s.proposeMemoryDelete(item)
+				}
+			})
+		}
+	})
+}
+
+// 提议和确认均只在窗口线程执行；后台错误通过 request 返回窗口线程。
+func (s *Settings) proposeMemoryDelete(item protocol.MemoryItem) {
+	if s.closed || s.busy || s.update == nil || s.configUnavailable() != "" || s.app.Hello() == nil {
+		return
+	}
+	item.Tags = slices.Clone(item.Tags)
+	s.err = ""
+	s.memoryConfirm = memoryConfirmation{open: true, hello: s.app.Hello(), item: item}
+}
+
+func (s *Settings) proposeMemoryClear(items []protocol.MemoryItem) {
+	if s.closed || s.busy || s.update == nil || s.configUnavailable() != "" || s.app.Hello() == nil || len(items) == 0 {
+		return
+	}
+	s.err = ""
+	s.memoryConfirm = memoryConfirmation{open: true, clear: true, hello: s.app.Hello(), items: copyMemories(items)}
+}
+
+func (s *Settings) memoryConfirmationValid() bool {
+	p := &s.memoryConfirm
+	if !p.open || s.closed || s.busy || s.update == nil || s.configUnavailable() != "" || p.hello != s.app.Hello() {
+		return false
+	}
+	items := s.app.Memory()
+	if p.clear {
+		return reflect.DeepEqual(p.items, items)
+	}
+	for _, item := range items {
+		if item.ID == p.item.ID && reflect.DeepEqual(item, p.item) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Settings) invalidateMemoryConfirmation() {
+	if s.memoryConfirm.open && !s.memoryConfirmationValid() {
+		s.memoryConfirm = memoryConfirmation{}
+		s.err = locales.MemoryConfirmationStale()
+	}
+}
+
+func (s *Settings) confirmMemory(c *ui.Context, theme Theme) {
+	p := &s.memoryConfirm
+	if !p.open {
+		return
+	}
+	ui.Modal(c, &p.open, func() {
+		message := locales.MemoryDeleteConfirm()
+		if p.clear {
+			message = locales.MemoryClearConfirm()
+		}
+		ui.Text(c, message).Width(340).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+		if !p.clear {
+			ui.Text(c, p.item.Content).Width(340).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		}
+		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
+			actionCursor(ui.Button(c, locales.ActionCancel()).AutoFocus(), true).OnClick(func() { s.memoryConfirm = memoryConfirmation{} })
+			label := locales.MemoryConfirmDelete()
+			if p.clear {
+				label = locales.MemoryConfirmClear()
+			}
+			actionCursor(ui.PrimaryButton(c, label), true).OnClick(func() {
+				if !s.memoryConfirmationValid() {
+					s.invalidateMemoryConfirmation()
+					return
+				}
+				proposal := s.memoryConfirm
+				s.memoryConfirm = memoryConfirmation{}
+				if proposal.clear {
+					s.clearMemory()
+				} else {
+					s.deleteMemory(proposal.item)
+				}
+			})
+		})
+	}).Label(locales.SettingsMemorySection())
+}
+
+// mcpStateLabel 把 MCP 状态翻译成中文。
+func mcpStateLabel(state protocol.MCPServerState) string {
+	switch state {
+	case protocol.MCPServerActive:
+		return locales.McpActive()
+	case protocol.MCPServerStarting:
+		return locales.McpStarting()
+	case protocol.MCPServerError:
+		return locales.McpError()
+	case protocol.MCPServerDisabled:
+		return locales.McpDisabled()
+	}
+	return string(state)
+}
+
+// toggleSkill 切换 Skill 开关。
+func (s *Settings) toggleSkill(skill protocol.SkillInfo) {
+	s.request(func(ctx context.Context) error {
+		return s.app.SetSkillEnabled(ctx, skill.Name, skill.Scope, !skill.Enabled)
+	})
+}
+
+// toggleMCP 切换 MCP server 开关。
+func (s *Settings) toggleMCP(server protocol.MCPServerInfo) {
+	active := server.State == protocol.MCPServerDisabled
+	s.request(func(ctx context.Context) error { return s.app.ToggleMCP(ctx, server.Name, active) })
+}
+
+// deleteMemory 删除一条记忆。
+func (s *Settings) deleteMemory(memory protocol.MemoryItem) {
+	s.request(func(ctx context.Context) error { return s.app.DeleteMemory(ctx, memory.ID) })
+}
+
+// field 绘制一行只读设置项。
+func (s *Settings) field(c *ui.Context, theme Theme, label, value string) {
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Gap(2).Children(func() {
+			ui.Text(c, label).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+		})
+		ui.Text(c, value).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+	})
+}
+
+// reloadMCP 重载指定 server。
+func (s *Settings) reloadMCP(name string) {
+	s.request(func(ctx context.Context) error { return s.app.ReloadMCP(ctx, name) })
+}
+
+// clearMemory 清空全部记忆。
+func (s *Settings) clearMemory() {
+	s.request(s.app.ClearMemory)
+}

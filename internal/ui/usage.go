@@ -1,0 +1,120 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/alanchenchen/suna-app/internal/protocol"
+	"github.com/alanchenchen/suna-app/internal/timeline"
+	"github.com/alanchenchen/suna-app/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+// formatTokens 把 token 数格式化成 12.4k / 200k / 1M。
+func formatTokens(n int) string {
+	switch {
+	case n <= 0:
+		return "0"
+	case n < 1000:
+		return fmt.Sprintf("%d", n)
+	case n < 1_000_000:
+		value := float64(n) / 1000
+		if value < 10 {
+			return fmt.Sprintf("%.1fk", value)
+		}
+		return fmt.Sprintf("%.0fk", value)
+	}
+	return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+}
+
+func cacheHitLabel(msg locales.Messages, u timeline.Usage) string {
+	if !u.CacheReadKnown || u.InputTokens <= 0 || u.CacheReadTokens < 0 || u.CacheReadTokens > u.InputTokens {
+		return "—"
+	}
+	percent := 100 * float64(u.CacheReadTokens) / float64(u.InputTokens)
+	percentLabel := fmt.Sprintf("%.0f%%", percent)
+	if percent > 0 && percent < 1 {
+		percentLabel = "<1%"
+	} else if u.CacheReadTokens < u.InputTokens && percent > 99 {
+		percentLabel = ">99%"
+	}
+	return msg.UsageCacheHitValue(percentLabel, formatCacheTokens(u.CacheReadTokens))
+}
+
+func formatCacheTokens(n int) string {
+	if n >= 1000 && n < 1_000_000 {
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1000), ".0") + "k"
+	}
+	return formatTokens(n)
+}
+
+// 后台准备只出现在上下文入口，不影响输入；ready 也不改变用量。
+func compactContextStatus(msg locales.Messages, state *protocol.CompactState) (short, detail string) {
+	if state == nil || state.Wait != "" {
+		return "", ""
+	}
+	switch state.State {
+	case "preparing":
+		return msg.CompactBackground(), msg.CompactBackgroundScope(compactScope(msg, state.Kind))
+	case "ready":
+		return "", msg.CompactReady()
+	}
+	return "", ""
+}
+
+func compactBlocking(state *protocol.CompactState) bool {
+	return state != nil && (state.Wait == "manual" || state.Wait == "hard_limit") &&
+		(state.State == "preparing" || state.State == "ready")
+}
+
+func compactWaitStatus(msg locales.Messages, state *protocol.CompactState) string {
+	if !compactBlocking(state) {
+		return ""
+	}
+	if state.Wait == "manual" {
+		return msg.CompactManualWait()
+	}
+	return msg.CompactWait()
+}
+
+func compactScope(msg locales.Messages, kind protocol.CompactKind) string {
+	switch kind {
+	case protocol.CompactKindTools:
+		return msg.CompactScopeTools()
+	case protocol.CompactKindHistory:
+		return msg.CompactScopeHistory()
+	case protocol.CompactKindMixed:
+		return msg.CompactScopeMixed()
+	default:
+		return msg.CompactScopeGeneric()
+	}
+}
+
+// 只展示 Runtime 报告的采用范围和有效用量，不从 ready 或历史条目推断成果。
+func compactRowLabel(msg locales.Messages, state *protocol.CompactState) string {
+	if state == nil || state.State != "applied" {
+		return ""
+	}
+	parts := []string{msg.CompactAppliedScope(compactScope(msg, state.Kind))}
+	if r := state.Result; r != nil && r.BeforeTokens > 0 && r.AfterTokens > 0 {
+		if state.Wait == "manual" {
+			parts = append(parts, formatTokens(r.BeforeTokens)+" → "+formatTokens(r.AfterTokens)+" tokens")
+		}
+		if r.BeforeTokens > r.AfterTokens {
+			parts = append(parts, msg.CompactFreed(formatTokens(r.BeforeTokens-r.AfterTokens)))
+		}
+	}
+	if state.Wait == "manual" && state.WaitElapsedMs > 0 {
+		parts = append(parts, msg.CompactWaited(execDuration(state.WaitElapsedMs)))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func renderCompactRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
+	label := compactRowLabel(locales.In(c.Locale()), entry.Compact)
+	if label != "" {
+		ui.Row(c).Key(entry.ID).FillWidth().Padding(4, 0, 12, 0).Children(func() {
+			ui.Text(c, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+		})
+	}
+}

@@ -1,7 +1,0 @@
-# 锁文件由包管理器生成，不由 Prettier 管理
-pnpm-lock.yaml
-package-lock.json
-yarn.lock
-
-# 构建产物
-dist/
