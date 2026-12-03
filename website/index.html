@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suna App — the desktop client for Suna</title>
+<meta name="description" content="Suna App is the official desktop client for Suna Runtime: a personal general-purpose agent in a native window.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.dataset.js="on";</script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#top">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span>Suna App</span>
+  </a>
+  <nav class="topnav" aria-label="Primary">
+    <a href="#features" data-i18n="navFeatures">Features</a>
+    <a href="#tour" data-i18n="navTour">Tour</a>
+    <a href="#download" data-i18n="navDownload">Download</a>
+    <a href="#faq" data-i18n="navFaq">FAQ</a>
+  </nav>
+  <div class="controls">
+    <button class="lang" id="lang" type="button" aria-label="Switch language">EN</button>
+    <button class="theme" id="theme" type="button" aria-label="Switch theme" aria-pressed="false">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2a6.8 6.8 0 1 0 6.8 6.8A5.2 5.2 0 0 1 10 3.2Zm0 2.2v9.2M10 5.4a4.6 4.6 0 0 0 0 9.2"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow" data-i18n="eyebrow">Desktop client for Suna</p>
+      <h1 data-i18n="heroTitle">Your agent, in a window.</h1>
+      <p class="lede" data-i18n="heroLede">Suna App connects to the Suna Runtime on your machine and puts the conversation, the tool calls and the approvals in one native window.</p>
+      <div class="cta">
+        <a class="button primary" href="#download" data-i18n="ctaDownload">Download</a>
+        <a class="button ghost" href="https://github.com/alanchenchen/suna-app" data-i18n="ctaSource">View source</a>
+      </div>
+      <p class="fineprint" data-i18n="heroFine">macOS and Windows · Go + MyGo · needs an installed Suna Runtime</p>
+    </div>
+    <div class="hero-art">
+      <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="window-frame demo-frame">
+        <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="demo" id="demo" role="img" data-i18n-aria="demoAria" aria-label="Suna App demo">
+          <div class="demo-thread">
+            <p class="bubble user" data-anim="user" data-i18n="demoUser">The build keeps failing after I pulled. Can you look?</p>
+            <div class="tools" data-anim="tools">
+              <div class="tool">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h6.5l3.5 3.5V13.5H3z"/></svg>
+                <span data-i18n="demoTool1">Read file</span>
+                <span class="tool-state" data-i18n="demoDone">Done</span>
+              </div>
+              <div class="tool">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7"/></svg>
+                <span data-i18n="demoTool2">2 steps · Commands</span>
+                <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.5l3 3 3-3"/></svg>
+              </div>
+            </div>
+            <p class="reply" data-anim="reply"><span class="typed-reply"></span></p>
+            <div class="approval" data-anim="approval">
+              <p class="approval-label" data-i18n="demoApprovalTitle">Approval needed</p>
+              <p class="approval-tool">exec</p>
+              <p class="approval-reason" data-i18n="demoApprovalReason">Publishing packages is blocked by policy</p>
+              <code>npm publish</code>
+              <div class="approval-actions">
+                <span class="pill" data-i18n="demoReject">Reject</span>
+                <span class="pill primary" data-i18n="demoAllow">Allow</span>
+              </div>
+            </div>
+          </div>
+          <div class="demo-composer">
+            <div class="demo-row">
+              <div class="demo-field">
+                <span class="demo-typed" id="demo-typed"></span><i class="caret" aria-hidden="true"></i>
+                <span class="demo-placeholder" id="demo-placeholder" data-i18n="demoPlaceholder">Message Suna…</span>
+              </div>
+              <span class="demo-send" aria-hidden="true">
+                <svg viewBox="0 0 16 16"><path d="M8 12.5V4M8 4l3.5 3.5M8 4L4.5 7.5"/></svg>
+              </span>
+            </div>
+            <span class="demo-model" data-i18n="demoAddModel">Add model</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="section">
+    <h2 data-i18n="featuresTitle">What it does</h2>
+    <p class="section-lede" data-i18n="featuresLede">The parts you touch every day.</p>
+    <div class="grid">
+      <article class="card reveal">
+        <h3 data-i18n="f1Title">Open and chat</h3>
+        <p data-i18n="f1Body">No empty chat list, no setup wizard. The first message starts the session, and the sidebar only shows up when you actually have more than one.</p>
+      </article>
+      <article class="card reveal">
+        <h3 data-i18n="f2Title">Tool calls stay short</h3>
+        <p data-i18n="f2Body">One line per call, and repeated calls of the same kind stack together. Expand reasoning and subtasks when you want the details.</p>
+      </article>
+      <article class="card reveal">
+        <h3 data-i18n="f3Title">Approvals wait for you</h3>
+        <p data-i18n="f3Body">When the agent needs permission or an answer, the card shows up in the conversation with the command and the reason. Nothing is auto-approved.</p>
+      </article>
+      <article class="card reveal">
+        <h3 data-i18n="f4Title">Shares data with the terminal</h3>
+        <p data-i18n="f4Body">One ~/.suna, two clients. Start something in the terminal, pick it up in the App — closing the window never kills a running task.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="tour" class="section tour">
+    <h2 data-i18n="tourTitle">A quick look</h2>
+    <p class="section-lede" data-i18n="tourLede">Screenshots rendered by the app itself.</p>
+    <div class="tour-grid">
+      <figure class="tour-item reveal">
+        <div class="window-frame small">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <img class="shot" alt="Empty state" data-shot-name="empty" width="720" height="860">
+        </div>
+        <figcaption>
+          <strong data-i18n="t1Title">Start here</strong>
+          <span data-i18n="t1Body">Type, paste an image, or drop a file. Nothing is created until you send.</span>
+        </figcaption>
+      </figure>
+      <figure class="tour-item reveal">
+        <div class="window-frame small">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <img class="shot" alt="Approval card" data-shot-name="guard" width="720" height="860">
+        </div>
+        <figcaption>
+          <strong data-i18n="t2Title">Approve in place</strong>
+          <span data-i18n="t2Body">When something needs your call, the command and the reason show up in the conversation.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section band">
+    <div class="band-inner">
+      <div>
+        <h2 data-i18n="bandTitle">A native app, not a web page.</h2>
+        <p data-i18n="bandBody">Pure Go with MyGo's GPU renderer, the system text engine and system fonts. No bundled browser, no bundled fonts, and no second agent runtime.</p>
+      </div>
+      <ul class="chips" aria-label="Stack">
+        <li>Go</li>
+        <li>MyGo</li>
+        <li>CGO_ENABLED=0</li>
+        <li>TCP NDJSON</li>
+        <li>macOS</li>
+        <li>Windows</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="download" class="section">
+    <h2 data-i18n="downloadTitle">Get Suna App</h2>
+    <p class="section-lede" data-i18n="downloadLede">We picked the build for this machine. Change the architecture if we guessed wrong — the App finds an existing Runtime, or offers to install one.</p>
+    <div class="grid downloads">
+      <article class="card download reveal" data-platform="mac">
+        <div class="download-head">
+          <h3>macOS</h3>
+          <span class="badge" hidden data-i18n="recommended">For this Mac</span>
+        </div>
+        <p data-i18n="macBody">A disk image with Suna.app inside. Drag it to Applications and you're done.</p>
+        <div class="arch" role="group" aria-label="macOS architecture">
+          <button type="button" data-arch="arm64">Apple Silicon</button>
+          <button type="button" data-arch="amd64">Intel</button>
+        </div>
+        <a class="button primary block" data-download="darwin" href="https://github.com/alanchenchen/suna-app/releases/latest" data-i18n="downloadDmg">Download .dmg</a>
+      </article>
+      <article class="card download reveal" data-platform="win">
+        <div class="download-head">
+          <h3>Windows</h3>
+          <span class="badge" hidden data-i18n="recommended">For this PC</span>
+        </div>
+        <p data-i18n="winBody">An installer that puts Suna.exe in place and adds an entry to Installed apps.</p>
+        <div class="arch" role="group" aria-label="Windows architecture">
+          <button type="button" data-arch="amd64">x64</button>
+          <button type="button" data-arch="arm64">ARM64</button>
+        </div>
+        <a class="button primary block" data-download="windows" href="https://github.com/alanchenchen/suna-app/releases/latest" data-i18n="downloadSetup">Download installer</a>
+      </article>
+    </div>
+    <p class="note" data-i18n="signNote">Heads up: macOS builds are ad-hoc signed without Developer ID or notarization, and Windows builds have no Authenticode signature. Your system may ask you to confirm the first launch. Automatic updates are verified by the App itself.</p>
+  </section>
+
+  <section id="data" class="section">
+    <h2 data-i18n="dataTitle">Where your stuff lives</h2>
+    <div class="grid two">
+      <article class="card reveal">
+        <h3 data-i18n="d1Title">One ~/.suna, two clients</h3>
+        <p data-i18n="d1Body">Sessions, configuration, credentials and attachments all sit in ~/.suna, shared with the terminal client. An App-managed Runtime lives there too. The App never keeps a second copy.</p>
+      </article>
+      <article class="card reveal">
+        <h3 data-i18n="d2Title">Uninstalling asks first</h3>
+        <p data-i18n="d2Body">It removes the App, its known preferences and logs, and a Runtime only when the App installed it and nothing is using it. ~/.suna stays unless you tick the box and confirm again.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="faq" class="section faq">
+    <h2 data-i18n="faqTitle">Things people ask</h2>
+    <details>
+      <summary data-i18n="q1">Do I need to install Suna Runtime separately?</summary>
+      <p data-i18n="a1">Nope. The App looks for a compatible Runtime in PATH, the usual install locations and ~/.suna, and only offers to install the paired release when it finds nothing. A Runtime you installed yourself is never replaced.</p>
+    </details>
+    <details>
+      <summary data-i18n="q2">Can I use it together with the terminal client?</summary>
+      <p data-i18n="a2">Yes — both read the same ~/.suna. Closing the App doesn't cancel a task running in the terminal, and the terminal keeps working while the App is open.</p>
+    </details>
+    <details>
+      <summary data-i18n="q3">Will an App update change my Runtime?</summary>
+      <p data-i18n="a3">Only the relaunch after an App update tries to bring an older App-managed Runtime up to the paired version, and it keeps the old one when the Runtime is busy or can't be updated safely. Ordinary launches never check for Runtime updates.</p>
+    </details>
+    <details>
+      <summary data-i18n="q4">What's the little robot?</summary>
+      <p data-i18n="a4">A status indicator. It blinks when idle and changes expression while Suna is thinking or working. With Reduce Motion on, it stops animating by itself.</p>
+    </details>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>
+    <a href="https://github.com/alanchenchen/suna-app">GitHub</a>
+    <a href="https://github.com/alanchenchen/suna">Suna Runtime</a>
+    <a href="https://github.com/alanchenchen/suna-app/blob/main/LICENSE">MIT</a>
+  </p>
+  <p class="muted" data-i18n="footerNote">Suna App is an independent desktop client. The agent, its tools and its memory all stay in the Runtime.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
