@@ -49,36 +49,51 @@ func (s *Settings) configUnavailable() string {
 	}
 }
 
+// workspaceField 绘制安全边界：一行可点的目录，加选择/禁用。
+//
+// 「禁用」不是置空：它把边界设为关闭，Runtime 不再把工具限制在任何目录内。
 func (s *Settings) workspaceField(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		ui.Text(c, locales.SettingsWorkspace()).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
-		ui.Text(c, locales.SettingsWorkspaceHint()).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+	msg := locales.In(c.Locale())
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Text(c, msg.SettingsWorkspace()).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+		ui.Text(c, msg.SettingsWorkspaceHint()).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 		if status := s.configUnavailable(); status != "" {
 			ui.Text(c, status).FillWidth().TextColor(nrgba(theme.TextMuted))
 			return
 		}
 		hello := s.app.Hello()
 		if hello == nil || !hello.Catalog.HasMethod(protocol.MethodConfigGet) || config == nil {
-			ui.Text(c, locales.SettingsWorkspaceUnsupported()).FillWidth().TextColor(nrgba(theme.TextMuted))
+			ui.Text(c, msg.SettingsWorkspaceUnsupported()).FillWidth().TextColor(nrgba(theme.TextMuted))
 			return
 		}
 		current := config.Workspace
+		writable := hello.Catalog.HasMethod(protocol.MethodConfigSet)
+		blocked := s.busy || s.workspace.picking || s.update == nil || !writable
+
+		// 目录本身就是一个按钮：点它选目录，不必先找「选择」按钮。
 		label := current
 		if label == "" {
-			label = locales.SettingsWorkspaceDisabled()
+			label = msg.SettingsWorkspaceDisabled()
 		}
-		ui.Text(c, label).FillWidth().FontSize(metaFontSize).TextColor(nrgba(theme.Text))
-		if !hello.Catalog.HasMethod(protocol.MethodConfigSet) {
-			ui.Text(c, locales.SettingsWorkspaceUnsupported()).FillWidth().TextColor(nrgba(theme.TextMuted))
-			return
+		row := ui.ButtonBase(c).FillWidth().Gap(10).Padding(10, 12).Radius(8).
+			Border(1, nrgba(theme.Border)).AlignItems(ui.Center).
+			Role(ui.RoleButton).Label(msg.CwdPick()).Cursor(ui.CursorPointer)
+		if blocked {
+			row.Disabled(true)
+		} else {
+			row.OnClick(func() { s.chooseWorkspace(hello, current) })
 		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			blocked := s.busy || s.workspace.picking || s.update == nil
-			quietTextAction(c, theme, locales.CwdPick(), !blocked).OnClick(func() { s.chooseWorkspace(hello, current) })
-			if current != "" {
-				quietTextAction(c, theme, locales.ActionDisable(), !blocked).OnClick(func() { s.proposeWorkspace(hello, current, "") })
-			}
+		row.Children(func() {
+			ui.Icon(c, windowFolderIcon).Role(ui.RoleNone).Size(16, 16).Shrink(0).TextColor(nrgba(theme.TextMuted))
+			ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").
+				FontSize(metaFontSize).TextColor(nrgba(theme.Text))
+			ui.Text(c, msg.CwdPick()).FontSize(hintFontSize).TextColor(nrgba(theme.Accent))
 		})
+
+		if current != "" {
+			ui.Text(c, msg.SettingsWorkspaceDisableHint()).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+			quietTextAction(c, theme, msg.ActionDisable(), !blocked).OnClick(func() { s.proposeWorkspace(hello, current, "") })
+		}
 	})
 }
 

@@ -23,8 +23,17 @@ func modelSubtaskFrom(model protocol.ConfigModel) modelSubtaskFields {
 
 func (f *modelSubtaskFields) view(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
 	msg := locales.In(c.Locale())
-	trigger := quietTextAction(c, theme, msg.ModelSubtaskUse(), true).Role(ui.RoleDisclosure).Expanded(f.open).AlignSelf(ui.Start)
-	trigger.OnClick(func() { f.open = !f.open })
+	// 带箭头的行：纯文字看不出可以展开。
+	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		trigger := quietTextAction(c, theme, msg.ModelSubtaskUse(), true).
+			Role(ui.RoleDisclosure).Expanded(f.open).AlignSelf(ui.Start)
+		trigger.OnClick(func() { f.open = !f.open })
+		// 收起时用一句话说清当前状态，不用展开也知道是什么。
+		if !f.open {
+			ui.Text(c, f.summary(msg)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").
+				FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+		}
+	})
 	if !f.open {
 		return
 	}
@@ -68,6 +77,17 @@ func (f *modelSubtaskFields) view(c *ui.Context, theme Theme, config *protocol.C
 		ui.TextInput(c, &f.strengths).Label(msg.ModelStrengths()).FillWidth()
 		processDetailText(c, theme, msg.ModelStrengthsHint())
 	})
+}
+
+// summary 用一句话说清当前配置，收起时也能看懂。
+func (f modelSubtaskFields) summary(msg locales.Messages) string {
+	if !f.limited {
+		return msg.ModelSubtaskSummaryAll()
+	}
+	if patterns := splitModelList(f.patterns); len(patterns) > 0 {
+		return msg.ModelSubtaskSummarySelected(strings.Join(patterns, ", "))
+	}
+	return msg.ModelSubtaskSummarySelected("")
 }
 
 func splitModelList(text string) []string {
