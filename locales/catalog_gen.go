@@ -586,36 +586,6 @@ func (msgs Messages) ToolSteps(count string, summary string) string {
 	return Catalog.Format(msgs.locale, "toolSteps", map[string]any{"count": count, "summary": summary})
 }
 
-// ToolRunning says "{name} running"
-// in the language the app shows.
-func ToolRunning(name string) string { return In(i18n.Locale()).ToolRunning(name) }
-
-// ToolRunning says "{name} running"
-// in the language of msgs.
-func (msgs Messages) ToolRunning(name string) string {
-	return Catalog.Format(msgs.locale, "toolRunning", map[string]any{"name": name})
-}
-
-// ToolFailed says "{name} failed"
-// in the language the app shows.
-func ToolFailed(name string) string { return In(i18n.Locale()).ToolFailed(name) }
-
-// ToolFailed says "{name} failed"
-// in the language of msgs.
-func (msgs Messages) ToolFailed(name string) string {
-	return Catalog.Format(msgs.locale, "toolFailed", map[string]any{"name": name})
-}
-
-// ToolRejected says "{name} rejected"
-// in the language the app shows.
-func ToolRejected(name string) string { return In(i18n.Locale()).ToolRejected(name) }
-
-// ToolRejected says "{name} rejected"
-// in the language of msgs.
-func (msgs Messages) ToolRejected(name string) string {
-	return Catalog.Format(msgs.locale, "toolRejected", map[string]any{"name": name})
-}
-
 // ToolGuardWaiting says "Waiting for approval"
 // in the language the app shows.
 func ToolGuardWaiting() string { return In(i18n.Locale()).ToolGuardWaiting() }
@@ -624,16 +594,6 @@ func ToolGuardWaiting() string { return In(i18n.Locale()).ToolGuardWaiting() }
 // in the language of msgs.
 func (msgs Messages) ToolGuardWaiting() string {
 	return Catalog.Format(msgs.locale, "toolGuardWaiting", nil)
-}
-
-// ToolDone says "Done"
-// in the language the app shows.
-func ToolDone() string { return In(i18n.Locale()).ToolDone() }
-
-// ToolDone says "Done"
-// in the language of msgs.
-func (msgs Messages) ToolDone() string {
-	return Catalog.Format(msgs.locale, "toolDone", nil)
 }
 
 // ToolTruncated says "truncated"
@@ -3910,4 +3870,198 @@ func UpdateNotes() string { return In(i18n.Locale()).UpdateNotes() }
 // in the language of msgs.
 func (msgs Messages) UpdateNotes() string {
 	return Catalog.Format(msgs.locale, "updateNotes", nil)
+}
+
+// ModelDeleteInUse says "{count} chats use this model and will need a new one."
+// in the language the app shows.
+func ModelDeleteInUse(count string) string { return In(i18n.Locale()).ModelDeleteInUse(count) }
+
+// ModelDeleteInUse says "{count} chats use this model and will need a new one."
+// in the language of msgs.
+func (msgs Messages) ModelDeleteInUse(count string) string {
+	return Catalog.Format(msgs.locale, "modelDeleteInUse", map[string]any{"count": count})
+}
+
+// ModelDeleteKey says "Also delete this provider's API key"
+// in the language the app shows.
+func ModelDeleteKey() string { return In(i18n.Locale()).ModelDeleteKey() }
+
+// ModelDeleteKey says "Also delete this provider's API key"
+// in the language of msgs.
+func (msgs Messages) ModelDeleteKey() string {
+	return Catalog.Format(msgs.locale, "modelDeleteKey", nil)
+}
+
+// ActionCopyPath says "Copy path"
+// in the language the app shows.
+func ActionCopyPath() string { return In(i18n.Locale()).ActionCopyPath() }
+
+// ActionCopyPath says "Copy path"
+// in the language of msgs.
+func (msgs Messages) ActionCopyPath() string {
+	return Catalog.Format(msgs.locale, "actionCopyPath", nil)
+}
+
+// ActionCopiedPath says "Path copied"
+// in the language the app shows.
+func ActionCopiedPath() string { return In(i18n.Locale()).ActionCopiedPath() }
+
+// ActionCopiedPath says "Path copied"
+// in the language of msgs.
+func (msgs Messages) ActionCopiedPath() string {
+	return Catalog.Format(msgs.locale, "actionCopiedPath", nil)
+}
+
+// SettingsWorkspaceDisableHint says "Turning the boundary off lets tools reach any folder. It does not clear the path."
+// in the language the app shows.
+func SettingsWorkspaceDisableHint() string { return In(i18n.Locale()).SettingsWorkspaceDisableHint() }
+
+// SettingsWorkspaceDisableHint says "Turning the boundary off lets tools reach any folder. It does not clear the path."
+// in the language of msgs.
+func (msgs Messages) SettingsWorkspaceDisableHint() string {
+	return Catalog.Format(msgs.locale, "settingsWorkspaceDisableHint", nil)
+}
+
+// ModelSubtaskSummaryAll says "Any model may run subtasks"
+// in the language the app shows.
+func ModelSubtaskSummaryAll() string { return In(i18n.Locale()).ModelSubtaskSummaryAll() }
+
+// ModelSubtaskSummaryAll says "Any model may run subtasks"
+// in the language of msgs.
+func (msgs Messages) ModelSubtaskSummaryAll() string {
+	return Catalog.Format(msgs.locale, "modelSubtaskSummaryAll", nil)
+}
+
+// ModelSubtaskSummarySelected says "Only {models} may run subtasks"
+// in the language the app shows.
+func ModelSubtaskSummarySelected(models string) string {
+	return In(i18n.Locale()).ModelSubtaskSummarySelected(models)
+}
+
+// ModelSubtaskSummarySelected says "Only {models} may run subtasks"
+// in the language of msgs.
+func (msgs Messages) ModelSubtaskSummarySelected(models string) string {
+	return Catalog.Format(msgs.locale, "modelSubtaskSummarySelected", map[string]any{"models": models})
+}
+
+// ActionOpenInFinder says "Open in Finder"
+// in the language the app shows.
+func ActionOpenInFinder() string { return In(i18n.Locale()).ActionOpenInFinder() }
+
+// ActionOpenInFinder says "Open in Finder"
+// in the language of msgs.
+func (msgs Messages) ActionOpenInFinder() string {
+	return Catalog.Format(msgs.locale, "actionOpenInFinder", nil)
+}
+
+// CompactEntryHint says "Need room? Compact the context from ···."
+// in the language the app shows.
+func CompactEntryHint() string { return In(i18n.Locale()).CompactEntryHint() }
+
+// CompactEntryHint says "Need room? Compact the context from ···."
+// in the language of msgs.
+func (msgs Messages) CompactEntryHint() string {
+	return Catalog.Format(msgs.locale, "compactEntryHint", nil)
+}
+
+// CompactWaitElapsed says "{status} · {elapsed}"
+// in the language the app shows.
+func CompactWaitElapsed(status string, elapsed string) string {
+	return In(i18n.Locale()).CompactWaitElapsed(status, elapsed)
+}
+
+// CompactWaitElapsed says "{status} · {elapsed}"
+// in the language of msgs.
+func (msgs Messages) CompactWaitElapsed(status string, elapsed string) string {
+	return Catalog.Format(msgs.locale, "compactWaitElapsed", map[string]any{"status": status, "elapsed": elapsed})
+}
+
+// ProcessMoveFile says "Move file"
+// in the language the app shows.
+func ProcessMoveFile() string { return In(i18n.Locale()).ProcessMoveFile() }
+
+// ProcessMoveFile says "Move file"
+// in the language of msgs.
+func (msgs Messages) ProcessMoveFile() string {
+	return Catalog.Format(msgs.locale, "processMoveFile", nil)
+}
+
+// ProcessMoveFolder says "Move folder"
+// in the language the app shows.
+func ProcessMoveFolder() string { return In(i18n.Locale()).ProcessMoveFolder() }
+
+// ProcessMoveFolder says "Move folder"
+// in the language of msgs.
+func (msgs Messages) ProcessMoveFolder() string {
+	return Catalog.Format(msgs.locale, "processMoveFolder", nil)
+}
+
+// ProcessCopyFile says "Copy file"
+// in the language the app shows.
+func ProcessCopyFile() string { return In(i18n.Locale()).ProcessCopyFile() }
+
+// ProcessCopyFile says "Copy file"
+// in the language of msgs.
+func (msgs Messages) ProcessCopyFile() string {
+	return Catalog.Format(msgs.locale, "processCopyFile", nil)
+}
+
+// ProcessCopyFolder says "Copy folder"
+// in the language the app shows.
+func ProcessCopyFolder() string { return In(i18n.Locale()).ProcessCopyFolder() }
+
+// ProcessCopyFolder says "Copy folder"
+// in the language of msgs.
+func (msgs Messages) ProcessCopyFolder() string {
+	return Catalog.Format(msgs.locale, "processCopyFolder", nil)
+}
+
+// ProcessCopyFolderRecursive says "Copy folder (recursive)"
+// in the language the app shows.
+func ProcessCopyFolderRecursive() string { return In(i18n.Locale()).ProcessCopyFolderRecursive() }
+
+// ProcessCopyFolderRecursive says "Copy folder (recursive)"
+// in the language of msgs.
+func (msgs Messages) ProcessCopyFolderRecursive() string {
+	return Catalog.Format(msgs.locale, "processCopyFolderRecursive", nil)
+}
+
+// ProcessRemoveFile says "Delete file"
+// in the language the app shows.
+func ProcessRemoveFile() string { return In(i18n.Locale()).ProcessRemoveFile() }
+
+// ProcessRemoveFile says "Delete file"
+// in the language of msgs.
+func (msgs Messages) ProcessRemoveFile() string {
+	return Catalog.Format(msgs.locale, "processRemoveFile", nil)
+}
+
+// ProcessRemoveFolder says "Delete empty folder"
+// in the language the app shows.
+func ProcessRemoveFolder() string { return In(i18n.Locale()).ProcessRemoveFolder() }
+
+// ProcessRemoveFolder says "Delete empty folder"
+// in the language of msgs.
+func (msgs Messages) ProcessRemoveFolder() string {
+	return Catalog.Format(msgs.locale, "processRemoveFolder", nil)
+}
+
+// ProcessRemoveFolderRecursive says "Delete folder (recursive)"
+// in the language the app shows.
+func ProcessRemoveFolderRecursive() string { return In(i18n.Locale()).ProcessRemoveFolderRecursive() }
+
+// ProcessRemoveFolderRecursive says "Delete folder (recursive)"
+// in the language of msgs.
+func (msgs Messages) ProcessRemoveFolderRecursive() string {
+	return Catalog.Format(msgs.locale, "processRemoveFolderRecursive", nil)
+}
+
+// ProcessRemoveMissing says "Delete (nothing there)"
+// in the language the app shows.
+func ProcessRemoveMissing() string { return In(i18n.Locale()).ProcessRemoveMissing() }
+
+// ProcessRemoveMissing says "Delete (nothing there)"
+// in the language of msgs.
+func (msgs Messages) ProcessRemoveMissing() string {
+	return Catalog.Format(msgs.locale, "processRemoveMissing", nil)
 }

@@ -55,11 +55,7 @@
   "runCancelled": "已停止",
   "reasoningThinking": "正在思考…",
   "toolSteps": "{count} 个步骤 · {summary}",
-  "toolRunning": "{name} 执行中",
-  "toolFailed": "{name} 失败",
-  "toolRejected": "{name} 已拒绝",
   "toolGuardWaiting": "等待确认",
-  "toolDone": "完成",
   "toolTruncated": "已截断",
   "guardTitle": "需要确认",
   "steeringQueued": "已排队",
@@ -67,6 +63,13 @@
   "imagePreviewUnavailable": "无法预览图片",
   "updateAvailable": "Suna 应用 {version} 可更新",
   "appUpdateRuntimeCompanion": "重启后，Suna 也可能将运行组件更新到 {version}。",
+  "@appUpdateRuntimeCompanion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "appUpdateWaitForTask": "请先完成当前任务，或回复 Suna 的待确认问题，再重启。",
   "actionRestartApp": "重启 Suna",
   "updateDownloading": "正在下载更新…",
@@ -390,5 +393,24 @@
   "uninstallRuntimeUnverified": "无法确认运行组件的安装归属或数据目录，未自动移除。",
   "uninstallDataIncomplete": "未能完成运行组件或共享数据的清理。请检查 ~/.suna 中剩余的文件。",
   "uninstallFilesIncomplete": "部分 App 偏好或日志未能清理。",
-  "updateNotes": "更新内容"
+  "updateNotes": "更新内容",
+  "modelDeleteInUse": "有 {count} 个会话正在使用此模型，删除后需要重新选择。",
+  "modelDeleteKey": "同时删除该服务商的 API Key",
+  "actionCopyPath": "复制路径",
+  "actionCopiedPath": "路径已复制",
+  "settingsWorkspaceDisableHint": "关闭边界后工具可以访问任意目录；这只是关闭，不是清空路径。",
+  "modelSubtaskSummaryAll": "任意模型都可执行子任务",
+  "modelSubtaskSummarySelected": "仅 {models} 可执行子任务",
+  "actionOpenInFinder": "在访达中打开",
+  "compactEntryHint": "上下文不够用？在 ··· 里手动压缩。",
+  "compactWaitElapsed": "{status} · {elapsed}",
+  "processMoveFile": "移动文件",
+  "processMoveFolder": "移动目录",
+  "processCopyFile": "复制文件",
+  "processCopyFolder": "复制目录",
+  "processCopyFolderRecursive": "递归复制目录",
+  "processRemoveFile": "删除文件",
+  "processRemoveFolder": "删除空目录",
+  "processRemoveFolderRecursive": "递归删除目录",
+  "processRemoveMissing": "删除（不存在）"
 }
