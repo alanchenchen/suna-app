@@ -59,11 +59,13 @@ func runShellPath(ctx context.Context, shell, flags string) string {
 //
 // rc 文件可能在 PATH 前后打印内容，所以取最后一行非空内容：printenv 的输出
 // 就是 PATH 本身，前面多出来的行是 rc 文件的打印。
+//
+// 固定用 ":" 分割：这是 POSIX shell 的 PATH 格式，与运行平台无关。
 func parseShellPathOutput(output []byte) string {
 	lines := strings.Split(strings.ReplaceAll(string(output), "\r\n", "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		if line := strings.TrimSpace(lines[i]); line != "" {
-			return mergePath(line)
+			return mergePath(":", line)
 		}
 	}
 	return ""
@@ -71,12 +73,13 @@ func parseShellPathOutput(output []byte) string {
 
 // mergePath 按顺序合并多段 PATH，去重并保留首次出现的位置。
 //
+// sep 由调用方决定：shell 探测结果是 ":"，当前进程的 PATH 用平台分隔符。
 // 空条目丢弃：rc 文件里 `PATH="$PATH:"` 这类写法会产生空段。
-func mergePath(paths ...string) string {
+func mergePath(sep string, paths ...string) string {
 	seen := make(map[string]bool, 32)
 	out := make([]string, 0, 32)
 	for _, path := range paths {
-		for _, dir := range filepath.SplitList(path) {
+		for _, dir := range strings.Split(path, sep) {
 			if dir == "" || seen[dir] {
 				continue
 			}
@@ -84,7 +87,7 @@ func mergePath(paths ...string) string {
 			out = append(out, dir)
 		}
 	}
-	return strings.Join(out, string(filepath.ListSeparator))
+	return strings.Join(out, sep)
 }
 
 // daemonPath 决定交给 daemon 的 PATH。
@@ -97,7 +100,7 @@ func daemonPath(current string) string {
 		return current
 	}
 	if probed := probeShellPath(); probed != "" {
-		return mergePath(probed, current)
+		return mergePath(string(filepath.ListSeparator), probed, current)
 	}
 	return augmentPath(current)
 }
@@ -137,7 +140,8 @@ func augmentPath(current string) string {
 		return current
 	}
 	// 补在前面：这些目录里的工具应当优先于 /usr/bin 里的同名旧版本。
-	return mergePath(strings.Join(missing, string(filepath.ListSeparator)), current)
+	sep := string(filepath.ListSeparator)
+	return mergePath(sep, strings.Join(missing, sep), current)
 }
 
 // isDirectory 报告路径是否为目录。

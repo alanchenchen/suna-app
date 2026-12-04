@@ -3,13 +3,26 @@ package runtime
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
+// skipOnWindows 跳过只在 POSIX 上有意义的用例。
+//
+// daemonPath 在 Windows 上是 no-op：GUI 进程本来就继承用户 PATH，
+// 不需要探测登录 shell。
+func skipOnWindows(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("daemonPath is a no-op on Windows")
+	}
+}
+
 // GUI 启动的 App 只有系统 PATH，daemon 继承后 MCP 的 npx 就找不到了。
 // 补全只加入真实存在的目录，且不覆盖用户已有的顺序。
 func TestDaemonPathAddsMissingDirs(t *testing.T) {
+	skipOnWindows(t)
 	home := t.TempDir()
 	brew := filepath.Join(t.TempDir(), "brew", "bin")
 	if err := os.MkdirAll(brew, 0o755); err != nil {
@@ -29,6 +42,7 @@ func TestDaemonPathAddsMissingDirs(t *testing.T) {
 
 // 已经存在的目录不重复加入，顺序也不变。
 func TestDaemonPathKeepsExistingOrder(t *testing.T) {
+	skipOnWindows(t)
 	home := t.TempDir()
 	brew := filepath.Join(t.TempDir(), "brew", "bin")
 	if err := os.MkdirAll(brew, 0o755); err != nil {
@@ -45,6 +59,7 @@ func TestDaemonPathKeepsExistingOrder(t *testing.T) {
 
 // 不存在的目录不加入：避免把空目录塞进 PATH。
 func TestDaemonPathSkipsMissingDirs(t *testing.T) {
+	skipOnWindows(t)
 	home := t.TempDir()
 	existing := filepath.Join(t.TempDir(), "brew", "bin")
 	if err := os.MkdirAll(existing, 0o755); err != nil {
@@ -65,6 +80,7 @@ func TestDaemonPathSkipsMissingDirs(t *testing.T) {
 
 // 空 PATH 也要得到补全结果，而不是只剩分隔符。
 func TestDaemonPathFromEmpty(t *testing.T) {
+	skipOnWindows(t)
 	home := t.TempDir()
 	brew := filepath.Join(t.TempDir(), "brew", "bin")
 	if err := os.MkdirAll(brew, 0o755); err != nil {
@@ -80,6 +96,7 @@ func TestDaemonPathFromEmpty(t *testing.T) {
 
 // withDaemonPath 只替换 PATH 条目，其余环境变量原样保留。
 func TestWithDaemonPathReplacesOnlyPath(t *testing.T) {
+	skipOnWindows(t)
 	home := t.TempDir()
 	brew := filepath.Join(t.TempDir(), "brew", "bin")
 	if err := os.MkdirAll(brew, 0o755); err != nil {
@@ -105,6 +122,7 @@ func TestWithDaemonPathReplacesOnlyPath(t *testing.T) {
 
 // 没有 PATH 条目时补一条，而不是丢弃其余变量。
 func TestWithDaemonPathAddsPath(t *testing.T) {
+	skipOnWindows(t)
 	home := t.TempDir()
 	brew := filepath.Join(t.TempDir(), "brew", "bin")
 	if err := os.MkdirAll(brew, 0o755); err != nil {
@@ -121,6 +139,7 @@ func TestWithDaemonPathAddsPath(t *testing.T) {
 
 // 探测成功时以 shell 的 PATH 为主，同时保留 App 自己的目录。
 func TestDaemonPathPrefersProbedShellPath(t *testing.T) {
+	skipOnWindows(t)
 	oldProbe := probeShellPath
 	probeShellPath = func() string { return "/custom/bin:/usr/bin" }
 	defer func() { probeShellPath = oldProbe }()
@@ -157,6 +176,7 @@ func TestParseShellPathOutput(t *testing.T) {
 
 // 探测失败时退回补全常见目录，不能返回空 PATH。
 func TestDaemonPathFallsBackWhenProbeFails(t *testing.T) {
+	skipOnWindows(t)
 	home := t.TempDir()
 	brew := filepath.Join(t.TempDir(), "brew", "bin")
 	if err := os.MkdirAll(brew, 0o755); err != nil {
