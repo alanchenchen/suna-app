@@ -22,27 +22,47 @@ var imageExtensions = map[string]bool{
 
 // attachment 是输入区里一张待发送的图片。
 //
-// 两种来源统一成一种结构：
-//   - 拖拽：已读入内存，发送时写入会话附件目录；
-//   - 粘贴：已在内存里，同上。
+// 两种来源用同一个结构，但发送时的引用方式不同：
+//   - 拖拽：引用原文件（Kind=path），不复制；
+//   - 粘贴：剪贴板没有文件，先落盘到会话附件目录（Kind=attachment）。
 //
-// 之所以都先读进内存而不是直接引用原路径：拖拽的文件可能在发送前
-// 被移动或删除，读进内存能保证发送时内容仍然有效。
+// 两种来源都读一份字节进内存：缩略图要解码，且发送前要确认内容仍然可读。
 type attachment struct {
-	// Data 是图片原始字节。
+	// Data 是图片原始字节，只用于缩略图与发送前校验。
 	Data []byte
 	// Name 是展示名。
 	Name string
 	// Ext 是扩展名（含点）。
 	Ext string
+	// Path 是发送时的引用位置：拖拽为原文件路径，粘贴为落盘后的附件路径。
+	Path string
+	// pasted 标记来源是剪贴板：只有它需要落盘。
+	// 不能只看 Path 是否为空：粘贴的图片落盘后 Path 也非空。
+	pasted bool
 	// 缩略图只在进入草稿时解码，与原图一起随草稿释放。
 	thumbnail *ui.Bitmap
+}
+
+// fromFile 报告附件是否引用原文件而不是落盘。
+func (a attachment) fromFile() bool { return !a.pasted && a.Path != "" }
+
+// needsImagePath 报告这组附件里是否有需要 image_path 能力的。
+//
+// 只有拖拽的图片引用原路径；粘贴的图片落到附件目录，走 attachment 引用。
+func needsImagePath(images []attachment) bool {
+	for _, image := range images {
+		if image.fromFile() {
+			return true
+		}
+	}
+	return false
 }
 
 // imageAttachments 把拖入的文件路径读成附件。
 //
 // 非图片文件被忽略而不是报错：用户拖一个文件夹或文档过来时，
 // 静默跳过比弹错误更符合直觉。读取失败的文件同样跳过。
+// 保留原路径：发送时引用它，不复制一份到附件目录。
 func imageAttachments(paths []string) []attachment {
 	out := make([]attachment, 0, len(paths))
 	for _, path := range paths {
@@ -57,6 +77,7 @@ func imageAttachments(paths []string) []attachment {
 			Data: data,
 			Name: filepath.Base(path),
 			Ext:  filepath.Ext(path),
+			Path: path,
 		})
 	}
 	return out
@@ -77,19 +98,19 @@ func supportsImagePath(hello *protocol.HelloResult) bool {
 	return hello.ContentSources["image_path"]
 }
 
-// messageParts 把草稿与已落盘的图片路径组装成 message parts。
+// messageParts 把草稿与图片引用组装成 message parts。
 //
 // 图片在前、文字在后：Runtime 的 attach 投影只把开头是图片引用的消息
 // 标为 media。保留这个顺序，重开会话时不用在普通正文中猜附件边界。
-func messageParts(text string, imagePaths []string) []protocol.MessagePart {
-	parts := make([]protocol.MessagePart, 0, 1+len(imagePaths))
-	for _, path := range imagePaths {
+func messageParts(text string, images []attachment) []protocol.MessagePart {
+	parts := make([]protocol.MessagePart, 0, 1+len(images))
+	for _, image := range images {
 		parts = append(parts, protocol.MessagePart{
 			Type: "image",
 			Source: protocol.AttachmentRef{
-				Kind: protocol.AttachmentKindPath,
-				Path: path,
-				Name: filepath.Base(path),
+				Kind: image.sourceKind(),
+				Path: image.Path,
+				Name: image.Name,
 			},
 		})
 	}
@@ -97,4 +118,15 @@ func messageParts(text string, imagePaths []string) []protocol.MessagePart {
 		parts = append(parts, protocol.MessagePart{Type: "text", Text: text})
 	}
 	return parts
+}
+
+// sourceKind 报告发送时的引用类型。
+//
+// 拖拽的图片还在原处，用 path；粘贴的图片已落到会话附件目录，用 attachment。
+// 与 TUI 一致：只有剪贴板图片才多一份副本。
+func (a attachment) sourceKind() string {
+	if a.pasted {
+		return protocol.AttachmentKindAttachment
+	}
+	return protocol.AttachmentKindPath
 }

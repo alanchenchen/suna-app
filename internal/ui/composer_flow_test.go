@@ -182,17 +182,19 @@ func TestComposerFlowSendsImageOnlyAndDedupesByContent(t *testing.T) {
 			if got := len(screen.composer.Attachments()); got != 0 || len(server.Sessions()) != 1 {
 				t.Fatalf("repeat created another chat or retained sent attachments: sessions=%v, attachments=%d", server.Sessions(), got)
 			}
-			dir, err := attachmentsDir(a.CurrentSessionID())
-			if err != nil {
-				t.Fatal(err)
+			// 拖拽的图片引用原文件，不复制到附件目录。
+			if _, err := os.Stat(first); err != nil {
+				t.Fatalf("dropped file should stay in place: %v", err)
 			}
-			files, err := os.ReadDir(dir)
-			if err != nil || len(files) != 2 {
-				t.Fatalf("saved attachments = %v, err=%v", files, err)
+			if dir, err := attachmentsDir(a.CurrentSessionID()); err == nil {
+				if files, readErr := os.ReadDir(dir); readErr == nil && len(files) > 0 {
+					t.Fatalf("dragged images were copied into attachments: %v", files)
+				}
 			}
-			for _, file := range files {
-				if _, ok := tester.AccessByRole(ui.RoleButton, locales.In("en").ImagePreviewOpen(locales.In("en").ImageLabel()+" · "+file.Name())); !ok {
-					t.Fatalf("submitted timeline is missing image preview %q: %+v", file.Name(), tester.AccessAll())
+			for _, path := range []string{first, second} {
+				name := filepath.Base(path)
+				if _, ok := tester.AccessByRole(ui.RoleButton, locales.In("en").ImagePreviewOpen(locales.In("en").ImageLabel()+" · "+name)); !ok {
+					t.Fatalf("submitted timeline is missing image preview %q: %+v", name, tester.AccessAll())
 				}
 			}
 		})

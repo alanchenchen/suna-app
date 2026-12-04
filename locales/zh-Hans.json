@@ -412,5 +412,6 @@
   "processRemoveFile": "删除文件",
   "processRemoveFolder": "删除空目录",
   "processRemoveFolderRecursive": "递归删除目录",
-  "processRemoveMissing": "删除（不存在）"
+  "processRemoveMissing": "删除（不存在）",
+  "errorImageMissing": "图片已不在原位置： "
 }

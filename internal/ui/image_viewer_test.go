@@ -29,7 +29,7 @@ func TestChatImageViewerOpensFitsAndCloses(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SendChatMessage(t.Context(), a.CurrentSessionID(), "", "picture", messageParts("A wide photo", []string{path})); err != nil {
+	if err := a.SendChatMessage(t.Context(), a.CurrentSessionID(), "", "picture", messageParts("A wide photo", []attachment{{Path: path, Name: filepath.Base(path)}})); err != nil {
 		t.Fatal(err)
 	}
 	screen := NewScreen(a, LightTheme())

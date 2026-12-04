@@ -140,7 +140,13 @@ func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steerin
 			// 多行时让文本区撑高卡片，而不拉伸按钮；单行总高度仍是 60。
 			ui.Row(ctx).FillWidth().Padding(12, sendInset).
 				AlignItems(ui.Center).Gap(10).Children(func() {
-				c.input(ctx, theme, run, blocked, onSend, onSteer)
+				if c.dragOver {
+					// 拖拽时用提示占位：明确只接受图片，用户拖其他文件时
+					// 不用等松手才知道不行。
+					c.dragHint(ctx, theme)
+				} else {
+					c.input(ctx, theme, run, blocked, onSend, onSteer)
+				}
 				c.actionButton(ctx, theme, run, blocked, onSend, onSteer, onCancel)
 			})
 			ui.Column(ctx).FillWidth().Padding(0, sendInset, 0, sendInset).Children(func() {
@@ -202,9 +208,6 @@ func (c *Composer) cardBorder(theme Theme) color.NRGBA {
 // attachmentChips 绘制待发送的图片缩略图与文件名。
 func (c *Composer) attachmentChips(ctx *ui.Context, theme Theme) {
 	if len(c.attachments) == 0 {
-		if c.dragOver {
-			ui.Text(ctx, locales.DragHint()).FontSize(hintFontSize).TextColor(nrgba(theme.Accent))
-		}
 		return
 	}
 	ui.Row(ctx).Gap(8).Children(func() {
@@ -251,6 +254,14 @@ func truncateName(name string, maxRunes int) string {
 // input 绘制无边框输入框：卡片本身承担背景与描边。
 //
 // 运行中提交变成 steering（排队到下一安全边界），否则新建一条消息。
+// dragHint 在拖拽悬停时替代输入框：明确只接受图片。
+//
+// 高度与单行输入框一致，切换时卡片不跳动。
+func (c *Composer) dragHint(ctx *ui.Context, theme Theme) {
+	ui.Text(ctx, locales.DragHint()).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").
+		FontSize(bodyFontSize).TextColor(nrgba(theme.Accent))
+}
+
 func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, onSend func(string), onSteer func(string)) {
 	msg := locales.In(ctx.Locale())
 	placeholder := msg.InputPlaceholder()
@@ -303,7 +314,8 @@ func (c *Composer) pasteImage(svc ui.Services) bool {
 		return false
 	}
 	name := locales.ClipboardImageName(strconv.Itoa(cfg.Width), strconv.Itoa(cfg.Height))
-	c.addImages([]attachment{{Data: data, Name: name, Ext: ".png"}})
+	// 剪贴板图片没有原文件，发送时要落盘到会话附件目录。
+	c.addImages([]attachment{{Data: data, Name: name, Ext: ".png", pasted: true}})
 	return true // 即使是重复图片，也消费粘贴，不额外插入剪贴板中的文本。
 }
 

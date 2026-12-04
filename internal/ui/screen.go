@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/app"
@@ -346,22 +347,26 @@ func (s *Screen) contentPadding(c *ui.Context) float32 {
 // 用上下 Spacer 推中，左右 padding 限制阅读宽度。
 func (s *Screen) emptyState(c *ui.Context, theme Theme) {
 	padding := s.contentPadding(c)
+	// 没有模型时直接换成配置引导：没模型什么都做不了，
+	// 先给宠物和输入框只会让用户白费一次输入。
+	// 这个分支必须在 Spacer 之前：否则上下两个 Grow 会平分空间，
+	// 把内容推到下半部。
+	if s.needsModelSetup() {
+		// 宠物与引导作为一个整体垂直居中。
+		ui.Column(c).Fill().Padding(0, padding).Center().Children(func() {
+			ui.Column(c).AlignItems(ui.Center).Gap(24).Children(func() {
+				s.pet.SetSize(petSizeEmpty)
+				s.pet.View(c, theme)
+				s.pet.SetSize(petSize)
+				s.modelSetup(c, theme)
+			})
+		})
+		return
+	}
 	ui.Column(c).Fill().Grow(1).Padding(0, padding).Children(func() {
 		// 上下等分：让宠物与输入区这个组合整体居中，
 		// 而不是把内容推得太靠上、下方留一大片白。
 		ui.Spacer(c).Grow(1)
-
-		// 没有模型时直接换成配置引导：没模型什么都做不了，
-		// 先给宠物和输入框只会让用户白费一次输入。
-		if s.needsModelSetup() {
-			s.pet.SetSize(petSizeEmpty)
-			s.pet.View(c, theme)
-			s.pet.SetSize(petSize)
-			ui.Spacer(c).Height(24)
-			s.modelSetup(c, theme)
-			ui.Spacer(c).Grow(1)
-			return
-		}
 
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(20).Children(func() {
 			s.pet.SetSize(petSizeEmpty)
@@ -480,7 +485,9 @@ func (s *Screen) submit(text string) {
 	if !c.stagedChat && (tl.Run().Active() || tl.Interaction() != nil || compactBlocking(tl.Compact()) || s.resumePending()) {
 		return
 	}
-	if len(images) > 0 && !supportsImagePath(a.Hello()) {
+	// 只有拖拽的图片需要 image_path 能力：粘贴的图片落到附件目录，
+	// 走 attachment 引用，不依赖本地路径能力。
+	if needsImagePath(images) && !supportsImagePath(a.Hello()) {
 		s.showToast(locales.ErrorSend() + "image_path")
 		return
 	}
@@ -524,15 +531,26 @@ func (s *Screen) submit(text string) {
 			}
 		}
 
-		paths := make([]string, 0, len(images))
+		// 只给粘贴的图片落盘：拖拽的图片还在原处，引用原路径即可。
+		// 与 TUI 一致，避免把用户自己的文件复制一份到附件目录。
+		resolved := make([]attachment, 0, len(images))
 		for _, image := range images {
+			if image.fromFile() {
+				// 发送前确认原文件仍在：期间可能被移动或删除。
+				if _, err := os.Stat(image.Path); err != nil {
+					return fail(locales.ErrorImageMissing() + image.Name)
+				}
+				resolved = append(resolved, image)
+				continue
+			}
 			path, err := saveImage(targetID, image.Data, image.Ext)
 			if err != nil {
 				return fail(locales.ErrorSaveImage() + err.Error())
 			}
-			paths = append(paths, path)
+			image.Path = path
+			resolved = append(resolved, image)
 		}
-		if err := a.SendChatMessage(ctx.ctx, targetID, modelRef, newClientMsgID(), messageParts(text, paths)); err != nil {
+		if err := a.SendChatMessage(ctx.ctx, targetID, modelRef, newClientMsgID(), messageParts(text, resolved)); err != nil {
 			return fail(locales.ErrorSend() + err.Error())
 		}
 		s.autoTitle(text)
@@ -969,7 +987,7 @@ func (s *Screen) needsModelSetup() bool {
 // 这是硬前置：没有模型无法对话，所以直接给一个明确的动作，
 // 而不是让用户先输入再收到错误。
 func (s *Screen) modelSetup(c *ui.Context, theme Theme) {
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Children(func() {
+	ui.Column(c).FillWidth().Shrink(0).AlignItems(ui.Center).Gap(14).Children(func() {
 		ui.Text(c, locales.SetupTitle()).FontSize(18).Bold().
 			TextColor(nrgba(theme.Text)).TextAlign(ui.Center)
 		ui.Text(c, locales.SetupBody()).FontSize(metaFontSize).

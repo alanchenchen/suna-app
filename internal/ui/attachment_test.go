@@ -73,7 +73,7 @@ func TestSupportsImagePath(t *testing.T) {
 
 // 图文消息以图片块开头，使 Runtime 在恢复时标为 media。
 func TestMessageParts(t *testing.T) {
-	parts := messageParts("看这张图", []string{"/abs/a.png"})
+	parts := messageParts("看这张图", []attachment{{Path: "/abs/a.png", Name: "a.png"}})
 	if len(parts) != 2 {
 		t.Fatalf("parts = %d, want 2", len(parts))
 	}
@@ -85,9 +85,26 @@ func TestMessageParts(t *testing.T) {
 	}
 }
 
+// 拖拽的图片引用原路径，粘贴的图片用 attachment：只有后者多一份副本。
+func TestMessagePartsSourceKind(t *testing.T) {
+	parts := messageParts("", []attachment{
+		{Path: "/abs/a.png", Name: "a.png"},
+		{Path: "/home/.suna/attachments/s/sha256-x.png", Name: "sha256-x.png", pasted: true},
+	})
+	if len(parts) != 2 {
+		t.Fatalf("parts = %d, want 2", len(parts))
+	}
+	if parts[0].Source.Kind != protocol.AttachmentKindPath {
+		t.Fatalf("dragged image kind = %q, want path", parts[0].Source.Kind)
+	}
+	if parts[1].Source.Kind != protocol.AttachmentKindAttachment {
+		t.Fatalf("pasted image kind = %q, want attachment", parts[1].Source.Kind)
+	}
+}
+
 // 只有图片没有文字也必须能发送。
 func TestMessagePartsImageOnly(t *testing.T) {
-	parts := messageParts("", []string{"/abs/a.png"})
+	parts := messageParts("", []attachment{{Path: "/abs/a.png", Name: "a.png"}})
 	if len(parts) != 1 || parts[0].Type != "image" {
 		t.Fatalf("parts = %+v, want one image", parts)
 	}

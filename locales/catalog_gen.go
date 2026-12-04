@@ -4065,3 +4065,13 @@ func ProcessRemoveMissing() string { return In(i18n.Locale()).ProcessRemoveMissi
 func (msgs Messages) ProcessRemoveMissing() string {
 	return Catalog.Format(msgs.locale, "processRemoveMissing", nil)
 }
+
+// ErrorImageMissing says "The image is no longer at its original path: "
+// in the language the app shows.
+func ErrorImageMissing() string { return In(i18n.Locale()).ErrorImageMissing() }
+
+// ErrorImageMissing says "The image is no longer at its original path: "
+// in the language of msgs.
+func (msgs Messages) ErrorImageMissing() string {
+	return Catalog.Format(msgs.locale, "errorImageMissing", nil)
+}

@@ -30,7 +30,7 @@ func TestLiveUserImagesRenderOnSendAndNotification(t *testing.T) {
 			if mixed {
 				text = "Look at the first picture"
 			}
-			if err := a.SendChatMessage(ctx, a.CurrentSessionID(), "", "local", messageParts(text, []string{local})); err != nil {
+			if err := a.SendChatMessage(ctx, a.CurrentSessionID(), "", "local", messageParts(text, []attachment{{Path: local, Name: filepath.Base(local)}})); err != nil {
 				t.Fatal(err)
 			}
 			tester := ui.NewTester(NewScreen(a, LightTheme()).View, 720, 860)
@@ -83,7 +83,7 @@ func TestMixedUserImageRendersAfterSwitchingAwayAndBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := a.CurrentSessionID()
-	if err := a.SendChatMessage(t.Context(), id, "", "sent", messageParts(caption, []string{path})); err != nil {
+	if err := a.SendChatMessage(t.Context(), id, "", "sent", messageParts(caption, []attachment{{Path: path, Name: filepath.Base(path)}})); err != nil {
 		t.Fatal(err)
 	}
 	// 模拟公开 attach 投影：图片引用开头的有序输入恢复为 media。

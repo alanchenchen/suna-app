@@ -412,5 +412,6 @@
   "processRemoveFile": "Delete file",
   "processRemoveFolder": "Delete empty folder",
   "processRemoveFolderRecursive": "Delete folder (recursive)",
-  "processRemoveMissing": "Delete (nothing there)"
+  "processRemoveMissing": "Delete (nothing there)",
+  "errorImageMissing": "The image is no longer at its original path: "
 }
