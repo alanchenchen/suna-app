@@ -118,7 +118,7 @@ Yes. Both talk to the same daemon and read the same `~/.suna`. Closing the App d
 <details>
 <summary><b>What's the little robot?</b></summary>
 
-A status indicator. It blinks when idle and changes expression while thinking or working. With Reduce Motion enabled it stops animating on its own.
+A status indicator. It blinks when idle, bobs while a task runs, alternates its eyes while thinking, and bounces when a turn finishes. With Reduce Motion enabled, or while the window is in the background, it holds still.
 </details>
 
 <details>

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -86,13 +87,20 @@ func (p *Pet) period() time.Duration {
 
 const petBlinkStart = 0.93
 
-// 目前只有空闲时的眼睛会随相位变化，其他表情由运行状态通知刷新。
+// nextFrame 返回下一次需要重绘的延迟；0 表示当前状态不需要动画。
+//
+// 空闲只在眨眼窗口内排帧，其余状态按各自周期排帧；
+// 窗口隐藏、不在前台或开启 Reduce Motion 时由调用方跳过。
 func (p *Pet) nextFrame(now time.Time) time.Duration {
-	if p.state != PetIdle {
+	period := p.period()
+	if period <= 0 {
 		return 0
 	}
-	period := p.period()
 	elapsed := max(0, now.Sub(p.startedAt)) % period
+	if p.state != PetIdle {
+		// 活跃状态按固定帧率推进，保证位移与缩放连续。
+		return min(60*time.Millisecond, period-elapsed)
+	}
 	start := time.Duration(float64(period) * petBlinkStart)
 	if elapsed < start {
 		return start - elapsed
@@ -111,9 +119,48 @@ func (p *Pet) blinkAmount() float32 {
 	if p.phase < start {
 		return 0
 	}
-	// 把 0.93..1 映射成 0..1..0 的三角波。
+	// 把 0.93..1 映射成 0..1..0 的三角波，保留 30% 高度：
+	// 完全压到零看起来像闭眼死掉，不是自然眨眼。
 	t := (p.phase - start) / (1 - start)
-	return 1 - abs(2*t-1)
+	return (1 - abs(2*t-1)) * 0.7
+}
+
+// bob 返回当前状态的身体位移（DIP）。
+//
+// 运行中轻微上下浮动，完成时弹跳一下；其他状态不动。
+// 位移作用在外层容器上（见 View），否则会被居中布局吃掉。
+func (p *Pet) bob() float32 {
+	switch p.state {
+	case PetWorking:
+		// 正弦波：一个周期内上下各一次。幅度取身高的 4%：
+		// 1.5% 在 26px 标题栏里不到 1px，看不出在动。
+		return float32(sinTau(p.phase)) * p.size * 0.04
+	case PetHappy:
+		// 一次弹跳：前半个周期向上，随后回落。
+		if p.phase >= 0.5 {
+			return 0
+		}
+		return float32(sinTau(p.phase*2)) * p.size * 0.12
+	}
+	return 0
+}
+
+// eyeOffset 返回单只眼睛的垂直偏移（DIP）；思考时两眼轻微错位，
+// 像在打量而不是眨眼。
+func (p *Pet) eyeOffset(index int) float32 {
+	if p.state != PetThinking {
+		return 0
+	}
+	phase := p.phase
+	if index == 1 {
+		phase = float32(1) - phase
+	}
+	return float32(sinTau(phase)) * p.size * 0.035
+}
+
+// sinTau 返回 sin(2π·phase)，phase 取 0..1。
+func sinTau(phase float32) float64 {
+	return math.Sin(2 * math.Pi * float64(phase))
 }
 
 // View 绘制宠物。
@@ -155,16 +202,24 @@ func (p *Pet) View(c *ui.Context, theme Theme) {
 	eyeRadius := eyeW * 0.35
 	eyeColor := nrgba(withAlpha(theme.Background, 0xFF))
 
-	body.Children(func() {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Row(c).Gap(gap).AlignItems(ui.Center).Children(func() {
-				for i := 0; i < 2; i++ {
-					eye := ui.Box(c).Size(eyeW, eyeH).Radius(eyeRadius).Background(eyeColor)
-					if p.state == PetHappy {
-						// 开心时眼睛压扁成弯条。
-						eye.Size(eyeW*1.15, eyeH*0.42)
+	// 位移用 MarginTop 而不是 Translate：外层是居中布局，
+	// transform 会在布局后被重算，位移被抵消。
+	// bob 正值向上，而 MarginTop 正值向下，所以取反。
+	ui.Column(c).Size(size, size).MarginTop(-p.bob()).Children(func() {
+		body.Children(func() {
+			ui.Column(c).Fill().Center().Children(func() {
+				ui.Row(c).Gap(gap).AlignItems(ui.Center).Children(func() {
+					for i := 0; i < 2; i++ {
+						eye := ui.Box(c).Size(eyeW, eyeH).Radius(eyeRadius).Background(eyeColor)
+						if p.state == PetHappy {
+							// 开心时眼睛压扁成弯条。
+							eye.Size(eyeW*1.15, eyeH*0.42)
+						} else {
+							// 思考时两眼轻微上下错位，像在打量。
+							eye.Translate(0, p.eyeOffset(i))
+						}
 					}
-				}
+				})
 			})
 		})
 	})

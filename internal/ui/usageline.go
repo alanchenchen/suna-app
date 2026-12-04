@@ -58,7 +58,7 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 		ui.Text(c, msg.UsageContext()).Role(ui.RoleHeading).Bold().FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
 		ui.Column(c).FillWidth().Padding(10).Gap(7).Radius(8).Background(nrgba(theme.Surface)).Children(func() {
 			if u.ContextWindow > 0 {
-				usageDetail(c, theme, msg.UsageContextEstimate(), fmt.Sprintf("%d%%", pct))
+				usageDetail(c, theme, msg.UsageContextEstimate(), formatPercent(c.Locale(), float64(pct)/100))
 				ui.Box(c).FillWidth().Height(5).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
 					p.Fill(r, nrgba(theme.BorderStrong), 3)
 					if pct > 0 {

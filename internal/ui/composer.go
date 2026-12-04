@@ -534,7 +534,9 @@ func phaseLabel(phase protocol.AgentRunPhase) string {
 	return locales.PhaseRunning()
 }
 
-// formatDuration 把时长格式化成 3.2s / 1m12s。
+// formatDuration 把时长格式化成 3.2s / 1m12s，保留一位小数。
+//
+// 与 formatTurnDuration 共用一套单位，避免同一个 App 里出现两种时长写法。
 func formatDuration(d time.Duration) string {
 	if d < time.Minute {
 		return fmt.Sprintf("%.1fs", d.Seconds())

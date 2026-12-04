@@ -78,17 +78,19 @@ The README badge is a static number, not a live service; update it when the figu
 
 ## Releases
 
-Push an annotated `vMAJOR.MINOR.PATCH` tag (optionally with a prerelease suffix); its annotation becomes the GitHub release notes, excluding the final `Runtime-Version: vX.Y.Z` trailer. The release workflow requires the `UPDATER_PRIVATE_KEY` GitHub Actions secret to contain the MyGo base64 Ed25519 private key matching `updates.publicKey`. It builds both macOS architectures and both Windows installers, verifies every update archive and delta signature, stages the manifests and installers, and uploads them to a draft before publishing. An existing release is never overwritten; inspect and remove a failed draft before retrying. Prereleases are marked as such and do not become GitHub's latest stable update feed.
+A release commits its version, then tags that commit:
 
-Choose the official stable Runtime release used for development and validation (`suna version`), or validate a newer stable release. Put its tag in the App tag's final `Runtime-Version: vX.Y.Z` paragraph. CI checks the official archive, architecture and public TCP handshake on each native target and stamps the same version into the binary and update manifests. The manifest field is a preview only; the verified new App uses its own stamped version when updating a managed Runtime after relaunch. Ordinary launches do not attempt an upgrade. Compatibility still depends on the capability catalog.
+1. `CHANGELOG.md` — add a `## x.y.z` section **in Chinese**, written for users: what they can notice, not internal refactors. One file accumulates every version, newest first. MyGo cuts the section out by heading and puts it in the update manifest as the release notes; CI puts the same section in the GitHub release body. One source, two places it shows up. A missing section fails the build.
+2. `suna-app-info.json` — set `version` to the same version, and `runtime_version` to the official stable Runtime release this App build was validated against.
+3. `mygo.json` — set `version` to the same version.
 
-Development builds normally reuse an installed Runtime. To test first install with a locally packaged build, stamp the tested tag explicitly:
+Commit those, then push an annotated `vMAJOR.MINOR.PATCH` tag (optionally with a prerelease suffix). The tag names the commit. Its message is one Chinese sentence for `git tag -n`; it is not published and CI does not read it. CI rewrites no file: it checks that the tag, `mygo.json`, `suna-app-info.json` and the CHANGELOG section all agree, then builds.
 
-```bash
-MYGO_LDFLAGS='-X github.com/alanchenchen/suna-app/internal/runtime.pairedReleaseTag=vX.Y.Z' go tool mygo build
-```
+The release workflow requires the `UPDATER_PRIVATE_KEY` GitHub Actions secret to contain the MyGo base64 Ed25519 private key matching `updates.publicKey`. It verifies the Runtime archive, architecture and public TCP handshake on each native target, builds both macOS architectures and both Windows installers, checks every update archive and delta signature, stages the manifests, installers and `suna-app-info.json`, and uploads them to a draft before publishing. An existing release is never overwritten; inspect and remove a failed draft before retrying. Prereleases are marked as such and do not become GitHub's latest stable update feed.
 
-An unstamped build never guesses a version or downloads `latest`.
+`suna-app-info.json` is not signed and does not authorise an install: it only says which Runtime this App version was tested with. The App reads the copy from its own tag after an App update, on first install, and on the incompatible-runtime page. Ordinary launches read the running version from `runtime.hello` and never look it up. Compatibility still depends on the capability catalog.
+
+Development builds normally reuse an installed Runtime. First install reads `suna-app-info.json` from the release of the running App version; a `dev` build has no such release, so it reports that no paired Runtime version is available instead of guessing one. Tests inject `Installer.PairedTag` rather than reaching the network.
 
 Update signing is separate from operating-system code signing: the current configuration does not provide Apple Developer ID/notarization or Windows Authenticode credentials. A successful workflow therefore does not establish OS publisher trust or guarantee a warning-free install.
 

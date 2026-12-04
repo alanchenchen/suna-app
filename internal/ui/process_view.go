@@ -159,16 +159,17 @@ func reasoningHeading(msg locales.Messages, entry *timeline.Entry, now time.Time
 }
 
 func processElapsed(msg locales.Messages, elapsed time.Duration) string {
-	s := int(elapsed / time.Second)
+	// 与 formatTurnDuration 同一套单位，保留一位小数。
+	seconds := elapsed.Seconds()
 	switch {
-	case s < 1:
+	case seconds < 1:
 		return msg.DurationSeconds("<1")
-	case s < 60:
-		return msg.DurationSeconds(strconv.Itoa(s))
-	case s < 3600:
-		return msg.DurationMinutes(strconv.Itoa(s/60), strconv.Itoa(s%60))
+	case seconds < 60:
+		return msg.DurationSeconds(strconv.FormatFloat(seconds, 'f', 1, 64))
+	case seconds < 3600:
+		return msg.DurationMinutes(strconv.Itoa(int(seconds)/60), strconv.Itoa(int(seconds)%60))
 	default:
-		return msg.DurationHours(strconv.Itoa(s/3600), strconv.Itoa(s/60%60))
+		return msg.DurationHours(strconv.Itoa(int(seconds)/3600), strconv.Itoa(int(seconds)/60%60))
 	}
 }
 

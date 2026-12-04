@@ -158,7 +158,7 @@ func TestToolDetailStatusDone(t *testing.T) {
 	}
 }
 
-// 百分比格式化必须处理边界。
+// 百分比格式化必须处理边界，并跟随 locale 的符号位置。
 func TestFormatPercent(t *testing.T) {
 	tests := []struct {
 		in   float64
@@ -171,7 +171,7 @@ func TestFormatPercent(t *testing.T) {
 		{2, "100%"},
 	}
 	for _, tt := range tests {
-		if got := formatPercent(tt.in); got != tt.want {
+		if got := formatPercent("en", tt.in); got != tt.want {
 			t.Fatalf("formatPercent(%v) = %q, want %q", tt.in, got, tt.want)
 		}
 	}

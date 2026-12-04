@@ -17,10 +17,10 @@ func TestFormatTokens(t *testing.T) {
 		{0, "0"},
 		{-1, "0"},
 		{999, "999"},
-		{1000, "1.0k"},
+		{1000, "1k"},
 		{12400, "12k"},
 		{200000, "200k"},
-		{1000000, "1.0M"},
+		{1000000, "1M"},
 	}
 	for _, tt := range tests {
 		if got := formatTokens(tt.in); got != tt.want {

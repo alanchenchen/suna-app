@@ -17,16 +17,16 @@ func renderTurnDuration(c *ui.Context, theme Theme, e *timeline.Entry) {
 }
 
 func formatTurnDuration(duration time.Duration) string {
-	// 总耗时用整秒或更粗的单位，不显示毫秒，也不把不到一秒说成零秒。
-	seconds := int(duration / time.Second)
+	// 总耗时保留一位小数，与运行中的 formatDuration 一致；不显示毫秒。
+	seconds := duration.Seconds()
 	switch {
 	case seconds < 1:
 		return locales.DurationSeconds("<1")
 	case seconds < 60:
-		return locales.DurationSeconds(strconv.Itoa(seconds))
+		return locales.DurationSeconds(strconv.FormatFloat(seconds, 'f', 1, 64))
 	case seconds < 3600:
-		return locales.DurationMinutes(strconv.Itoa(seconds/60), strconv.Itoa(seconds%60))
+		return locales.DurationMinutes(strconv.Itoa(int(seconds)/60), strconv.Itoa(int(seconds)%60))
 	default:
-		return locales.DurationHours(strconv.Itoa(seconds/3600), strconv.Itoa(seconds/60%60))
+		return locales.DurationHours(strconv.Itoa(int(seconds)/3600), strconv.Itoa(int(seconds)/60%60))
 	}
 }

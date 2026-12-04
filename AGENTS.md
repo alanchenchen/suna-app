@@ -117,13 +117,15 @@ git status --short
 
 ## 发版
 
-- App 独立 SemVer tag；CI 用 tag 去 `v` 写入 `mygo.json` 版本。App 与 Runtime 不共用版本号。
+- App 独立 SemVer tag；版本在提交时就写死在仓库里，CI 不改写任何文件。App 与 Runtime 不共用版本号。
+- 发版只改三个文件并提交：`CHANGELOG.md` 写 `## x.y.z` 段（同时进更新清单和 Release 正文）、`suna-app-info.json` 写本版本验收过的 Runtime 版本、`mygo.json` 的 `version`。然后打 tag 推上去，CI 校验四处一致后构建。
 - 配套 Runtime 选本次实际验收的官方稳定 Release；不用本地 `dev`、未发布或预发布构建。本机版本不合适就选最新稳定版并重新验证。发版前确认具体 tag，不在 CI 动态取 `latest`。
-- annotated tag 注解末尾单独一行 `Runtime-Version: vX.Y.Z`（与中文 release notes 隔一空行）。CI 据此校验四个目标的官方产物与公开握手，并写入 App 包和更新清单。清单字段只用于预告；随 App 更新替换运行组件只能用新包内的配套版本。普通启动不自动更新运行组件、不替换自装 Runtime、不强停 daemon。
+- tag 只标记版本。CI 校验四个目标的官方产物与公开握手，并把 `suna-app-info.json` 与安装包一起发布；App 更新后读自己版本的那一份判断是否升级 Runtime。普通启动不自动更新运行组件、不替换自装 Runtime、不强停 daemon。
+- tag 用 annotated（保留打 tag 的人与时间），正文只写一句中文摘要（如 `发布 0.2.0：模型设置与压缩提示`），便于 `git tag -n` 和 GitHub tag 列表回溯。正文不参与发布，CI 不读它；发布说明一律以 `CHANGELOG.md` 为准。
+- `CHANGELOG.md` 必须中文、面向用户：只写能感知的变化（新功能、行为变化、修复、升级注意），不写内部重构、文件路径或提交号。标题用 `## x.y.z`（可加 `-rc.1` 预发布后缀），新版本加在最上面；同一文件累积所有版本，MyGo 按标题切出当前版本段。缺当前版本段会让构建失败。
 - 配套版本用于托管安装、更新提示与验收，不是最低版本要求；兼容性仍看能力清单，当前版本从 `runtime.hello` 读。
 - 代发版时先按改动范围建议版本号，用户确认后才创建 tag 与推送。
 - 发版前确认：`git status --short`、`git diff --check`、完整质量命令、release build dry run。
-- 必须 annotated tag，tag message 用中文 release notes，不用 lightweight tag。
 - 先推主分支再推 tag：`git push origin main`，`git push origin vX.Y.Z`。
 - `v*` tag 触发 GitHub Actions：四目标构建、`checksums.txt`、GitHub Release。
 - Release notes 声明验收的 Runtime 版本与所需能力；有最低版本要求时单独说明，不把配套版本当最低版本。

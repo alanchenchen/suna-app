@@ -10,8 +10,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// formatTokens 把 token 数格式化成 12.4k / 200k / 1M。
-func formatTokens(n int) string {
+// formatTokens 把 token 数格式化成 12k / 200k / 1M。
+//
+// k/M 是 token 计数的通用写法，不随 locale 变化。
+func formatTokens(n int) string { return tokens(n, false) }
+
+// formatTokensPrecise 保留一位小数，用于缓存命中这类需要精度的数字。
+func formatTokensPrecise(n int) string { return tokens(n, true) }
+
+func tokens(n int, precise bool) string {
 	switch {
 	case n <= 0:
 		return "0"
@@ -19,12 +26,12 @@ func formatTokens(n int) string {
 		return fmt.Sprintf("%d", n)
 	case n < 1_000_000:
 		value := float64(n) / 1000
-		if value < 10 {
-			return fmt.Sprintf("%.1fk", value)
+		if precise || value < 10 {
+			return strings.TrimSuffix(fmt.Sprintf("%.1f", value), ".0") + "k"
 		}
 		return fmt.Sprintf("%.0fk", value)
 	}
-	return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1_000_000), ".0") + "M"
 }
 
 func cacheHitLabel(msg locales.Messages, u timeline.Usage) string {
@@ -38,14 +45,7 @@ func cacheHitLabel(msg locales.Messages, u timeline.Usage) string {
 	} else if u.CacheReadTokens < u.InputTokens && percent > 99 {
 		percentLabel = ">99%"
 	}
-	return msg.UsageCacheHitValue(percentLabel, formatCacheTokens(u.CacheReadTokens))
-}
-
-func formatCacheTokens(n int) string {
-	if n >= 1000 && n < 1_000_000 {
-		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1000), ".0") + "k"
-	}
-	return formatTokens(n)
+	return msg.UsageCacheHitValue(percentLabel, formatTokensPrecise(u.CacheReadTokens))
 }
 
 // 后台准备只出现在上下文入口，不影响输入；ready 也不改变用量。

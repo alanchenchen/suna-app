@@ -15,7 +15,7 @@ func TestFormatTurnDuration(t *testing.T) {
 		want     string
 	}{
 		{800 * time.Millisecond, locales.DurationSeconds("<1")},
-		{59*time.Second + 900*time.Millisecond, locales.DurationSeconds("59")},
+		{59*time.Second + 900*time.Millisecond, locales.DurationSeconds("59.9")},
 		{time.Minute, locales.DurationMinutes("1", "0")},
 		{2*time.Minute + 8*time.Second, locales.DurationMinutes("2", "8")},
 		{time.Hour, locales.DurationHours("1", "0")},

@@ -51,6 +51,76 @@ func TestPetNoBlinkWhenBusy(t *testing.T) {
 	}
 }
 
+// 活跃状态必须排帧，否则只有换色、没有动画。
+func TestPetActiveStatesAnimate(t *testing.T) {
+	for _, state := range []PetState{PetWorking, PetThinking, PetHappy} {
+		pet := NewPet(24)
+		pet.SetState(state)
+		if delay := pet.nextFrame(pet.startedAt); delay <= 0 {
+			t.Fatalf("state %v scheduled no frame", state)
+		}
+	}
+}
+
+// 运行中上下浮动，且幅度有界。
+func TestPetWorkingBobs(t *testing.T) {
+	pet := NewPet(100)
+	pet.SetState(PetWorking)
+	period := pet.period()
+	pet.Advance(pet.startedAt.Add(period / 4))
+	up := pet.bob()
+	pet.Advance(pet.startedAt.Add(period * 3 / 4))
+	down := pet.bob()
+	if !(up > 0 && down < 0) {
+		t.Fatalf("bob = %v then %v, want positive then negative", up, down)
+	}
+	if max(up, -down) > 100*0.05 {
+		t.Fatalf("bob amplitude %v exceeds 5%% of size", max(up, -down))
+	}
+}
+
+// 思考时两眼交替错位，且幅度有界。
+func TestPetThinkingEyesAlternate(t *testing.T) {
+	pet := NewPet(100)
+	pet.SetState(PetThinking)
+	pet.Advance(pet.startedAt.Add(pet.period() / 4))
+	left, right := pet.eyeOffset(0), pet.eyeOffset(1)
+	if left == right {
+		t.Fatalf("eyes offset equally (%v), want alternating", left)
+	}
+	if left == 0 {
+		t.Fatal("eyes did not move")
+	}
+	for _, off := range []float32{left, right} {
+		if off < -100*0.04 || off > 100*0.04 {
+			t.Fatalf("eye offset %v exceeds 4%% of size", off)
+		}
+	}
+}
+
+// 完成态弹跳一次后回到原位。
+func TestPetHappyBouncesOnce(t *testing.T) {
+	pet := NewPet(100)
+	pet.SetState(PetHappy)
+	pet.Advance(pet.startedAt.Add(pet.period() / 4))
+	if pet.bob() <= 0 {
+		t.Fatalf("bob = %v during first half, want positive", pet.bob())
+	}
+	pet.Advance(pet.startedAt.Add(pet.period() * 3 / 4))
+	if pet.bob() != 0 {
+		t.Fatalf("bob = %v after first half, want 0", pet.bob())
+	}
+}
+
+// 空闲不位移，也不错位眼睛。
+func TestPetIdleStaysStill(t *testing.T) {
+	pet := NewPet(100)
+	pet.Advance(pet.startedAt.Add(pet.period() / 4))
+	if pet.bob() != 0 || pet.eyeOffset(0) != 0 || pet.eyeOffset(1) != 0 {
+		t.Fatalf("idle moved: bob=%v offsets=%v/%v", pet.bob(), pet.eyeOffset(0), pet.eyeOffset(1))
+	}
+}
+
 // 发送按钮的强调程度必须随草稿平滑过渡，而不是瞬间跳变。
 func TestComposerSendTransition(t *testing.T) {
 	c := NewComposer()

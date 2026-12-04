@@ -385,11 +385,11 @@ func TestReasoningProcessLabelUsesOnlyObservedElapsedTime(t *testing.T) {
 		t.Fatalf("unknown duration = %q", got)
 	}
 	entry.StartedAt, entry.EndedAt = start, start.Add(4*time.Second)
-	if got := reasoningHeading(msg, entry, start).label(); got != msg.ProcessReasoningDone()+msg.ToolElapsedSuffix(msg.DurationSeconds("4")) {
+	if got := reasoningHeading(msg, entry, start).label(); got != msg.ProcessReasoningDone()+msg.ToolElapsedSuffix(msg.DurationSeconds("4.0")) {
 		t.Fatalf("completed duration = %q", got)
 	}
 	entry.Streaming, entry.EndedAt = true, time.Time{}
-	if got := reasoningHeading(msg, entry, start.Add(9*time.Second)).label(); got != msg.ReasoningThinking()+msg.ToolElapsedSuffix(msg.DurationSeconds("9")) {
+	if got := reasoningHeading(msg, entry, start.Add(9*time.Second)).label(); got != msg.ReasoningThinking()+msg.ToolElapsedSuffix(msg.DurationSeconds("9.0")) {
 		t.Fatalf("running duration = %q", got)
 	}
 	entry.StartedAt = time.Time{}
