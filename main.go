@@ -61,11 +61,38 @@ func main() {
 		})
 		mygo.App.OnQuitCanceled(screen.UpdateQuitCanceled)
 
-		// 关闭窗口时 detach 当前会话并断开连接，不主动取消 Runtime 任务。
-		window.OnClose(func(*mygo.CloseEvent) {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			application.Shutdown(ctx)
+		// 关闭窗口：macOS 只隐藏，App 留在 Dock；Windows 关闭最后一个窗口就退出。
+		// 两种情况都不主动取消 Runtime 任务。
+		window.OnClose(func(e *mygo.CloseEvent) {
+			if runtime.GOOS != "darwin" {
+				return // 让窗口关闭，OnWillQuit 统一断开连接。
+			}
+			// 隐藏而不是关闭：连接保持，推送不断，点 Dock 图标可立即恢复。
+			e.PreventDefault()
+			window.Hide()
+		})
+
+		// macOS 的最后一个窗口隐藏后 App 不退出；点 Dock 图标重新显示。
+		mygo.App.OnWindowAllClosed(func() {
+			if runtime.GOOS != "darwin" {
+				mygo.App.Quit()
+			}
+		})
+		mygo.App.OnActivate(func(hasVisibleWindows bool) {
+			if !hasVisibleWindows {
+				window.Show()
+				window.Focus()
+			}
+		})
+
+		// 真正退出时才 detach 当前会话并断开连接。
+		// OS 结束会话时不阻塞：进程可能随时被结束，只尽力断开。
+		mygo.App.OnWillQuit(func(e *mygo.QuitEvent) {
+			if e.SessionEnding {
+				_ = application.Close()
+				return
+			}
+			shutdownApp(application)
 		})
 
 		// 子窗口引用只在 UI 线程读取和变更。
@@ -115,6 +142,15 @@ func main() {
 		log.Fatal(err)
 	}
 	_ = application.Close()
+}
+
+// shutdownApp 在退出前 detach 当前会话并断开连接。
+//
+// 有期限：Runtime 无响应时不能拦住用户退出。
+func shutdownApp(application *app.App) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	application.Shutdown(ctx)
 }
 
 // appRef 把菜单动作转发到 UI 层。

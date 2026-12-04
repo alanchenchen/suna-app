@@ -2,6 +2,10 @@ package ui
 
 import (
 	"testing"
+	"time"
+
+	"github.com/alanchenchen/suna-app/locales"
+	myui "github.com/egoist/mygo/ui"
 )
 
 // 宠物必须能推进相位并产生眨眼，否则界面上是个静止的方块。
@@ -121,35 +125,51 @@ func TestPetIdleStaysStill(t *testing.T) {
 	}
 }
 
-// 发送按钮的强调程度必须随草稿平滑过渡，而不是瞬间跳变。
-func TestComposerSendTransition(t *testing.T) {
+// 发送按钮的颜色必须由 MyGo 的 Transition 驱动，而不是手写进度。
+// 手写进度只能靠外部重绘推进，停手就卡在半路。
+func TestComposerSendButtonTransitions(t *testing.T) {
 	c := NewComposer()
-	if c.sendT != 0 {
-		t.Fatalf("initial sendT = %v, want 0", c.sendT)
-	}
+	// 同一个 Tester 跨帧保留旧状态，Transition 才能插值。
+	tester := myui.NewTester(func(ctx *myui.Context) {
+		c.View(ctx, LightTheme(), nil, nil, false, func(string) {}, func(string) {}, nil, 0)
+	}, 480, 200)
+	tester.Frame()
+	emptyColor := buttonColor(t, tester)
 
+	// 输入后立即渲染：颜色应处于过渡中，不等于旧色也不等于终色。
 	c.draft = "你好"
-	c.advance()
-	if c.sendT <= 0 || c.sendT >= 1 {
-		t.Fatalf("sendT = %v after one step, want between 0 and 1", c.sendT)
+	tester.Frame()
+	midColor := buttonColor(t, tester)
+	if midColor == emptyColor {
+		t.Fatal("send button jumped to its final color without a transition")
 	}
 
-	// 多次推进后到达 1。
-	for i := 0; i < 10; i++ {
-		c.advance()
+	// 推进到动画结束，颜色应到位且不再变化。
+	tester.Advance(500 * time.Millisecond)
+	tester.Frame()
+	settled := buttonColor(t, tester)
+	if settled == midColor {
+		t.Fatal("send button color did not settle")
 	}
-	if c.sendT != 1 {
-		t.Fatalf("sendT = %v after settling, want 1", c.sendT)
+	tester.Advance(500 * time.Millisecond)
+	tester.Frame()
+	if again := buttonColor(t, tester); again != settled {
+		t.Fatal("send button color kept changing after settling")
 	}
+}
 
-	// 清空后回落。
-	c.draft = ""
-	for i := 0; i < 10; i++ {
-		c.advance()
+// buttonColor 取发送按钮底部的像素（避开中间的箭头与圆角）。
+func buttonColor(t *testing.T, tester *myui.Tester) [4]uint8 {
+	t.Helper()
+	rect, ok := tester.Find(locales.ActionSend())
+	if !ok {
+		t.Fatal("send button not found")
 	}
-	if c.sendT != 0 {
-		t.Fatalf("sendT = %v after clearing, want 0", c.sendT)
-	}
+	img := tester.Image()
+	// 靠近底边、水平居中：圆角之外，箭头之上。
+	x, y := int(rect.X+rect.W/2), int(rect.Y+rect.H-5)
+	r, g, bl, _ := img.At(x, y).RGBA()
+	return [4]uint8{uint8(r >> 8), uint8(g >> 8), uint8(bl >> 8), 255}
 }
 
 // 空草稿提交必须是 no-op，不能发出空消息。

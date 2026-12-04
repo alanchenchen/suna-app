@@ -202,10 +202,10 @@ func (p *Pet) View(c *ui.Context, theme Theme) {
 	eyeRadius := eyeW * 0.35
 	eyeColor := nrgba(withAlpha(theme.Background, 0xFF))
 
-	// 位移用 MarginTop 而不是 Translate：外层是居中布局，
-	// transform 会在布局后被重算，位移被抵消。
-	// bob 正值向上，而 MarginTop 正值向下，所以取反。
-	ui.Column(c).Size(size, size).MarginTop(-p.bob()).Children(func() {
+	// 位移用 Translate 而不是 MarginTop：MarginTop 会改变布局高度，
+	// 把下面的文案一起推着动。Translate 只移动绘制，布局尺寸不变。
+	body.Translate(0, -p.bob())
+	ui.Column(c).Size(size, size).Children(func() {
 		body.Children(func() {
 			ui.Column(c).Fill().Center().Children(func() {
 				ui.Row(c).Gap(gap).AlignItems(ui.Center).Children(func() {
