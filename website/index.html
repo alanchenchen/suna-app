@@ -20,6 +20,7 @@
     <a href="#features" data-i18n="navFeatures">Features</a>
     <a href="#tour" data-i18n="navTour">Tour</a>
     <a href="#download" data-i18n="navDownload">Download</a>
+    <a href="#uninstall" data-i18n="navUninstall">Uninstall</a>
     <a href="#faq" data-i18n="navFaq">FAQ</a>
   </nav>
   <div class="controls">
@@ -225,6 +226,39 @@
       <article class="card reveal">
         <h3 data-i18n="d2Title">Uninstalling asks first</h3>
         <p data-i18n="d2Body">It removes the App, its known preferences and logs, and a Runtime only when the App installed it and nothing is using it. ~/.suna stays unless you tick the box and confirm again.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="uninstall" class="section">
+    <h2 data-i18n="uninstallTitle">Uninstalling</h2>
+    <p class="lede" data-i18n="uninstallLede">Nothing is left behind and nothing shared is taken. You pick what goes.</p>
+    <div class="grid two">
+      <article class="card reveal">
+        <h3 data-i18n="uninstallMacTitle">macOS</h3>
+        <ol class="steps">
+          <li data-i18n="uninstallMac1">Use the menu bar: Suna → Uninstall Suna…</li>
+          <li data-i18n="uninstallMac2">Confirm. The App moves itself to the Trash.</li>
+        </ol>
+        <p class="steps-note" data-i18n="uninstallMacNote">Dragging the App to the Trash only removes the App itself — the Runtime and its data stay.</p>
+      </article>
+      <article class="card reveal">
+        <h3 data-i18n="uninstallWinTitle">Windows</h3>
+        <ol class="steps">
+          <li data-i18n="uninstallWin1">Open Settings → Apps → Installed apps.</li>
+          <li data-i18n="uninstallWin2">Find Suna and choose Uninstall. Uninstall.exe in the install folder works too.</li>
+        </ol>
+        <p class="steps-note" data-i18n="uninstallWinNote">A silent uninstall never deletes shared data.</p>
+      </article>
+    </div>
+    <div class="grid two" style="margin-top:18px">
+      <article class="card reveal">
+        <h3 data-i18n="uninstallRemovesTitle">What gets removed</h3>
+        <p data-i18n="uninstallRemovesBody">The App, its shortcuts and uninstall entry, its own preferences and logs, and a Runtime only when the App installed it and nothing is using it. A Runtime you installed yourself is never touched.</p>
+      </article>
+      <article class="card reveal">
+        <h3 data-i18n="uninstallKeepsTitle">What stays</h3>
+        <p data-i18n="uninstallKeepsBody">~/.suna — sessions, configuration, credentials and attachments, shared with the terminal client — stays by default. Tick “also delete shared data” and confirm once more to remove it.</p>
       </article>
     </div>
   </section>
