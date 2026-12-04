@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
 
 	"github.com/alanchenchen/suna-app/internal/app"
 	"github.com/alanchenchen/suna-app/internal/protocol"
@@ -33,10 +34,11 @@ func groupModels(models []protocol.ConfigModel) []modelProviderGroup {
 }
 
 type modelDeletion struct {
-	open   bool
-	hello  *protocol.HelloResult
-	config *protocol.ConfigParams
-	ref    string
+	open      bool
+	hello     *protocol.HelloResult
+	config    *protocol.ConfigParams
+	ref       string
+	deleteKey bool
 }
 
 func (s *Settings) models(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
@@ -152,8 +154,17 @@ func (s *Settings) confirmModelDeletion(c *ui.Context, theme Theme, pending *mod
 	ui.Modal(c, &pending.open, func() {
 		ui.Text(c, label).FontSize(bodyFontSize).Bold().TextColor(nrgba(theme.Text))
 		ui.Text(c, msg.ModelDeleteConfirm(pending.ref)).Width(340).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		// 会话不自动切换：批量改 N 个会话要 N 次 RPC，中途失败会留下不一致。
+		// 失效的会话下一轮会收到 session_model_unavailable，提示重新选择。
+		if used := s.sessionsUsingModel(pending.ref); used > 0 {
+			ui.Text(c, msg.ModelDeleteInUse(strconv.Itoa(used))).Width(340).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		}
 		if fallback, active := app.ModelDeletionDefault(pending.config, pending.ref); active {
 			ui.Text(c, modelDefaultAfterDelete(msg, fallback)).Width(340).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		}
+		// 仅当这是该服务商最后一个模型时提供：删了密钥，以后加同服务商模型要重填。
+		if lastModelOfProvider(pending.config, pending.ref) {
+			actionCursor(ui.Checkbox(c, &pending.deleteKey, msg.ModelDeleteKey()), true)
 		}
 		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
 			actionCursor(ui.Button(c, msg.ActionCancel()).AutoFocus(), true).OnClick(func() { *pending = modelDeletion{} })
@@ -165,7 +176,7 @@ func (s *Settings) confirmModelDeletion(c *ui.Context, theme Theme, pending *mod
 					return
 				}
 				s.run(func(ctx context.Context) func() {
-					err := s.app.DeleteModel(ctx, proposal.hello, proposal.config, proposal.ref)
+					err := s.app.DeleteModel(ctx, proposal.hello, proposal.config, proposal.ref, proposal.deleteKey)
 					return func() {
 						if errors.Is(err, app.ErrModelConfigChanged) {
 							s.err = locales.ModelConfigChanged()
@@ -182,6 +193,41 @@ func (s *Settings) confirmModelDeletion(c *ui.Context, theme Theme, pending *mod
 	if !pending.open {
 		*pending = modelDeletion{}
 	}
+}
+
+// sessionsUsingModel 统计引用该模型的会话数，只读本地 catalog，不发 RPC。
+func (s *Settings) sessionsUsingModel(ref string) int {
+	sessions := s.app.Sessions()
+	if sessions == nil {
+		return 0
+	}
+	count := 0
+	for _, info := range sessions.List() {
+		if info.ModelRef == ref {
+			count++
+		}
+	}
+	return count
+}
+
+// lastModelOfProvider 报告 ref 是否是该服务商的最后一个模型。
+func lastModelOfProvider(config *protocol.ConfigParams, ref string) bool {
+	if config == nil {
+		return false
+	}
+	for _, model := range config.Models {
+		if model.Ref() != ref && model.Provider == providerOfRef(config, ref) {
+			return false
+		}
+	}
+	return true
+}
+
+func providerOfRef(config *protocol.ConfigParams, ref string) string {
+	if model, ok := app.ModelByRef(config, ref); ok {
+		return model.Provider
+	}
+	return ""
 }
 
 func (s *Settings) openModelsWizard(hello *protocol.HelloResult, intent ModelWizardIntent) {

@@ -26,6 +26,9 @@ var wizardProviders = []wizardProvider{
 
 var wizardProtocols = []string{"openai_chat", "openai_responses", "anthropic"}
 
+// 只有 anthropic 支持 auth_mode；换到其他接口时必须清空。
+const protocolAnthropic = "anthropic"
+
 // ModelWizardIntent 选择一个设置入口：已有服务商新增模型、新增服务商或按完整 ref 编辑。
 // 零值保留聊天和首次设置的通用入口。
 type ModelWizardIntent struct {
@@ -481,6 +484,7 @@ func (w *ModelWizard) pickModel(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			if editing {
 				w.message(c, w.baseURL, false)
+				w.protocolPicker(c)
 			} else {
 				applyChoice = w.modelPicker(c)
 			}
@@ -511,6 +515,30 @@ func (w *ModelWizard) pickModel(c *ui.Context) {
 			w.save()
 		}
 	})
+}
+
+// protocolPicker 让编辑中的模型改接口类型。
+//
+// 同一服务商下每个模型可能用不同接口，所以不能像新建时那样锁死。
+// 改接口会重置思考强度：预设表按接口分组，旧档位对新接口无意义。
+func (w *ModelWizard) protocolPicker(c *ui.Context) {
+	msg := locales.In(c.Locale())
+	ui.Text(c, msg.ModelProtocol())
+	dropdownAction(c, w.theme, modelInterfaceLabel(msg, w.protocol), true, w.theme.Text).
+		Label(msg.ModelProtocol()).FillWidth().Justify(ui.SpaceBetween).
+		Background(nrgba(w.theme.Surface)).PopoverMenuButton(func(m *ui.Menu) {
+		for _, name := range wizardProtocols {
+			if m.Item(modelInterfaceLabel(msg, name)).ID(name).Radio(name == w.protocol).Chosen() && name != w.protocol {
+				w.protocol = name
+				// 自定义 JSON 是用户手写的，可能仍适用，保留并提示；
+				// 内置预设绑定旧接口，直接重置。
+				if w.reasoning.choice != reasoningCustom {
+					w.reasoning = reasoningDraft{}
+				}
+			}
+		}
+	})
+	w.message(c, msg.ModelInterfaceHint(), false)
 }
 
 func (w *ModelWizard) keyField(c *ui.Context, saved bool) {

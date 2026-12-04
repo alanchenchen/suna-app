@@ -72,6 +72,16 @@ func (w *ModelWizard) save() {
 			}
 			edit.Reasoning = &params
 		}
+		if w.protocol != before.Protocol {
+			protocol := w.protocol
+			edit.Protocol = &protocol
+			// auth_mode 只被 anthropic 支持：换成其他接口时必须显式清空，
+			// 否则 Runtime 的 NormalizeModels 会拒绝整个配置。
+			if w.protocol != protocolAnthropic {
+				empty := ""
+				edit.AuthMode = &empty
+			}
+		}
 		write = func(ctx context.Context) error { return a.EditModel(ctx, hello, before, edit, key) }
 	} else {
 		saved, _ := w.savedProvider(provider)

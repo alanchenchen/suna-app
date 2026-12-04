@@ -47,7 +47,13 @@ func SameModelProvider(before, current *protocol.ConfigParams, provider string) 
 }
 
 // ModelEdit 只发送可编辑字段。v0.32.3 保留缺省字段，使用 {} 重置 reasoning。
+//
+// Protocol 与 AuthMode 用指针：改协议时要把 auth_mode 显式清空，
+// 而 omitempty 下空串发不出去。
 type ModelEdit struct {
+	Protocol        *string         `json:"protocol,omitempty"`
+	AuthMode        *string         `json:"auth_mode,omitempty"`
+	BaseURL         *string         `json:"base_url,omitempty"`
 	ContextWindow   int             `json:"context_window,omitempty"`
 	MaxOutputTokens int             `json:"max_output_tokens,omitempty"`
 	Reasoning       *map[string]any `json:"reasoning,omitempty"`
@@ -55,7 +61,7 @@ type ModelEdit struct {
 	SubtaskFor      *[]string       `json:"subtask_for,omitempty"`
 }
 
-// EditModel 以 ref 更新指定模型，不回写身份、端点、协议、认证模式或其他元数据。
+// EditModel 以 ref 更新指定模型，不回写身份或认证模式以外的元数据。
 // 非空新密钥会替换整个服务商的共享凭据；留空则省略 api_key。
 func (a *App) EditModel(ctx context.Context, hello *protocol.HelloResult, before protocol.ConfigModel, edit ModelEdit, apiKey string) error {
 	ref := before.Ref()
@@ -78,6 +84,9 @@ func (a *App) EditModel(ctx context.Context, hello *protocol.HelloResult, before
 	if !exists || edit.ContextWindow != 0 && model.ContextWindow != edit.ContextWindow ||
 		edit.MaxOutputTokens != 0 && model.MaxOutputTokens != edit.MaxOutputTokens ||
 		edit.Reasoning != nil && !sameReasoning(*edit.Reasoning, model.Reasoning) ||
+		edit.Protocol != nil && model.Protocol != *edit.Protocol ||
+		edit.AuthMode != nil && model.AuthMode != *edit.AuthMode ||
+		edit.BaseURL != nil && model.BaseURL != *edit.BaseURL ||
 		!matchesModelList(edit.Strengths, model.Strengths) || !matchesModelList(edit.SubtaskFor, model.SubtaskFor) ||
 		params.APIKey != "" && !model.HasAPIKey {
 		return fmt.Errorf("runtime did not confirm the requested model edit")
@@ -107,11 +116,14 @@ func ModelDeletionDefault(config *protocol.ConfigParams, ref string) (fallback s
 	return "", true
 }
 
-// DeleteModel 只删除确认过的完整 ref，即使是服务商最后一个模型也保留共享密钥。
-func (a *App) DeleteModel(ctx context.Context, hello *protocol.HelloResult, before *protocol.ConfigParams, ref string) error {
+// DeleteModel 只删除确认过的完整 ref。
+//
+// deleteKey 为 true 且这是该服务商的最后一个模型时，Runtime 会一并删除共享密钥；
+// 否则密钥保留，供以后新增同服务商模型复用。
+func (a *App) DeleteModel(ctx context.Context, hello *protocol.HelloResult, before *protocol.ConfigParams, ref string, deleteKey bool) error {
 	original, found := ModelByRef(before, ref)
 	fallback, wasDefault := ModelDeletionDefault(before, ref)
-	params := protocol.ConfigSetParams{Action: protocol.ConfigActionDeleteModel, ModelRef: ref}
+	params := protocol.ConfigSetParams{Action: protocol.ConfigActionDeleteModel, ModelRef: ref, DeleteAPIKey: deleteKey}
 	// Runtime 没有 compare-and-set；发送前只能比对本机已收到的最新快照。
 	// 删除事务与默认模型的替换均由 Runtime 完成。
 	config, err := a.callConfigIf(ctx, hello, protocol.MethodConfigSet, params, func(current *protocol.ConfigParams) error {
