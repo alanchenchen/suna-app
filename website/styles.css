@@ -561,6 +561,9 @@ html[data-js="on"] .demo.animating [data-anim].on {
   margin: 0 auto;
   padding: clamp(40px, 7vh, 76px) clamp(16px, 5vw, 48px);
   border-top: 1px solid var(--line);
+  /* 锚点跳转时给吸顶导航留位置：导航 64px + section 自身 padding。
+     只给 section 边界留 80px 不够，标题在 padding 之后会被遮住。 */
+  scroll-margin-top: 128px;
 }
 
 .section h2 {
@@ -701,6 +704,24 @@ html[data-js="on"] .demo.animating [data-anim].on {
   font-size: 13px;
   color: var(--muted);
   max-width: 78ch;
+}
+
+/* 首次打开被系统拦时的分平台步骤。 */
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.steps li { margin-bottom: 6px; }
+
+.steps-note {
+  margin: 12px 0 0 !important;
+  font-size: 13px;
+  color: var(--muted);
+  opacity: 0.85;
 }
 
 .faq details {

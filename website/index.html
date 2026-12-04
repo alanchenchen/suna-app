@@ -189,6 +189,32 @@
     <p class="note" data-i18n="signNote">Heads up: macOS builds are ad-hoc signed without Developer ID or notarization, and Windows builds have no Authenticode signature. Your system may ask you to confirm the first launch. Automatic updates are verified by the App itself.</p>
   </section>
 
+  <section id="blocked" class="section blocked">
+    <h2 data-i18n="blockedTitle">If your system blocks the first launch</h2>
+    <p class="section-lede" data-i18n="blockedLede">Suna App is not signed with a commercial certificate yet, so macOS and Windows may warn you the first time. It is the same warning any unsigned app gets. Nothing is installed behind your back: the App only talks to the Runtime you already have, and keeps its data in ~/.suna.</p>
+    <div class="grid two">
+      <article class="card reveal">
+        <h3 data-i18n="blockedMacTitle">macOS</h3>
+        <ol class="steps">
+          <li data-i18n="blockedMac1">Double-click Suna. If it says the developer cannot be verified, click Done.</li>
+          <li data-i18n="blockedMac2">Open System Settings → Privacy &amp; Security.</li>
+          <li data-i18n="blockedMac3">Scroll to the bottom and click Open Anyway.</li>
+          <li data-i18n="blockedMac4">Double-click Suna again and confirm Open.</li>
+        </ol>
+        <p class="steps-note" data-i18n="blockedMacNote">Right-click → Open no longer works on macOS 15 and later. The Privacy &amp; Security route is the only one.</p>
+      </article>
+      <article class="card reveal">
+        <h3 data-i18n="blockedWinTitle">Windows</h3>
+        <ol class="steps">
+          <li data-i18n="blockedWin1">Run the installer. SmartScreen may say Windows protected your PC.</li>
+          <li data-i18n="blockedWin2">Click More info.</li>
+          <li data-i18n="blockedWin3">Click Run anyway.</li>
+        </ol>
+        <p class="steps-note" data-i18n="blockedWinNote">Windows shows this for any installer without an Authenticode signature. The entry disappears once enough people install it.</p>
+      </article>
+    </div>
+  </section>
+
   <section id="data" class="section">
     <h2 data-i18n="dataTitle">Where your stuff lives</h2>
     <div class="grid two">
@@ -216,6 +242,10 @@
     <details>
       <summary data-i18n="q3">Will an App update change my Runtime?</summary>
       <p data-i18n="a3">Only the relaunch after an App update tries to bring an older App-managed Runtime up to the paired version, and it keeps the old one when the Runtime is busy or can't be updated safely. Ordinary launches never check for Runtime updates.</p>
+    </details>
+    <details>
+      <summary data-i18n="q5">macOS or Windows says the app is unsafe. Is it?</summary>
+      <p data-i18n="a5">No — it is the warning any app without a commercial code-signing certificate gets. The <a href="#blocked">steps above</a> show how to allow the first launch. Suna App has no auto-updater of its own beyond MyGo's signed releases, does not bundle a browser or a second agent, and keeps every file it creates in ~/.suna.</p>
     </details>
     <details>
       <summary data-i18n="q4">What's the little robot?</summary>
