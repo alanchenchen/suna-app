@@ -72,17 +72,26 @@ func main() {
 		window := mygo.NewWindow(opts)
 
 		screen.SetTheme(currentTheme())
+		// 退出流程中不再拦截窗口关闭：prepareQuit 会关闭所有窗口，
+		// 若 OnClose 仍 PreventDefault，Cmd+Q 和菜单退出就永远退不出去。
+		// MyGo 没有公开 Quitting()，用自己维护的标志位区分两种关闭。
+		var quitting bool
 		mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 			if !e.SessionEnding && !screen.AllowUpdateQuit() {
 				e.PreventDefault()
+				return
 			}
+			quitting = true
 		})
-		mygo.App.OnQuitCanceled(screen.UpdateQuitCanceled)
+		mygo.App.OnQuitCanceled(func() {
+			quitting = false
+			screen.UpdateQuitCanceled()
+		})
 
 		// 关闭窗口：macOS 只隐藏，App 留在 Dock；Windows 关闭最后一个窗口就退出。
 		// 两种情况都不主动取消 Runtime 任务。
 		window.OnClose(func(e *mygo.CloseEvent) {
-			if runtime.GOOS != "darwin" {
+			if runtime.GOOS != "darwin" || quitting {
 				return // 让窗口关闭，OnWillQuit 统一断开连接。
 			}
 			// 隐藏而不是关闭：连接保持，推送不断，点 Dock 图标可立即恢复。

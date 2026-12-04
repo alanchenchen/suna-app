@@ -24,6 +24,9 @@ type processHeading struct {
 	state   string
 	elapsed string
 	delta   []string
+	// mono 用等宽字体渲染标题：分组内的命令用原文做标题，
+	// 等宽才能看出命令结构，也和下面的完整命令块一致。
+	mono bool
 }
 
 func (h processHeading) label() string {
@@ -88,18 +91,18 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 			// 不画图标时留出同宽空位，让分组内的文字对齐。
 			ui.Box(c).Role(ui.RoleNone).Size(15, 15).Shrink(0)
 		}
-		processHeadingText(c, heading.title, metaFontSize, theme.TextMuted).Shrink(3)
+		processHeadingText(c, heading.title, metaFontSize, theme.TextMuted, heading.mono).Shrink(3)
 		for _, tag := range heading.delta {
 			tint := theme.Success
 			if strings.HasPrefix(tag, "−") {
 				tint = theme.Danger
 			}
 			// 保留正负号，颜色仅作辅助；深浅主题都沿用各自的墨色与语义色。
-			processHeadingText(c, tag, hintFontSize, mix(theme.Text, tint, 0.7)).MaxWidthPercent(22).
+			processHeadingText(c, tag, hintFontSize, mix(theme.Text, tint, 0.7), false).MaxWidthPercent(22).
 				Padding(0, 3).Radius(3).Background(nrgba(mix(theme.Surface, tint, 0.12)))
 		}
 		if heading.state != "" {
-			processHeadingText(c, heading.state, hintFontSize, ink)
+			processHeadingText(c, heading.state, hintFontSize, ink, false)
 		}
 		if heading.elapsed != "" {
 			// 耗时独立排版，不与状态共用省略号；窄窗优先收缩较长的操作名称。
@@ -121,8 +124,12 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 	return row
 }
 
-func processHeadingText(c *ui.Context, text string, size float32, ink color.NRGBA) ui.Element {
-	return ui.Text(c, text).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).FontSize(size).TextColor(nrgba(ink))
+func processHeadingText(c *ui.Context, text string, size float32, ink color.NRGBA, mono bool) ui.Element {
+	el := ui.Text(c, text).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).FontSize(size).TextColor(nrgba(ink))
+	if mono {
+		el.Font("monospace")
+	}
+	return el
 }
 
 func (v *TimelineView) reasoningRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
@@ -294,17 +301,19 @@ func toolResultBadges(msg locales.Messages, tool *timeline.Entry) []string {
 }
 
 func toolDetail(c *ui.Context, theme Theme, tool *timeline.Entry) {
+	// 分组内的命令用原文做标题：每行都叫「运行命令」时分不清哪条是哪条。
+	// 完整命令已在标题里，不再重复一块。
+	if command := singleToolCommand(tool); command != "" {
+		ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
+			heading := toolHeading(c, tool)
+			heading.title, heading.mono = command, true
+			processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), heading, statusColor(theme, tool.ToolStatus), false, nil, false)
+		})
+		return
+	}
 	ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
 		// 分组标题已经表明了类别，子行不重复图标。
 		processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), toolHeading(c, tool), statusColor(theme, tool.ToolStatus), false, nil, false)
-		// 分组展开本身就是「要看细节」，子行不再套一层展开：
-		// 命令直接展示（限高内滚），其他反馈直接列出。
-		if command := singleToolCommand(tool); command != "" {
-			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
-				showToolCommand(c, theme, command)
-			})
-			return
-		}
 		if feedback := toolFeedbackLines(locales.In(c.Locale()), tool); len(feedback) > 0 {
 			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
 				showToolFeedback(c, theme, feedback)

@@ -37,6 +37,8 @@ type Settings struct {
 	// 只记录已加载资源的连接，不把旧连接标记为已加载。
 	resourcesFor       *protocol.HelloResult
 	resourceErrors     [3]error           // Skill, MCP, memory；仅属于 resourcesFor
+	loadingResources   bool               // 资源列表加载中；不占用 busy
+	mcpPending         map[string]bool    // 正在切换的 MCP server；不占用 busy
 	openAttachmentPath func(string) error // nil 时使用系统打开器
 	workspace          workspaceEditor
 	versions           settingsVersions
@@ -161,6 +163,28 @@ func (s *Settings) request(work func(context.Context) error) {
 			}
 		}
 	})
+}
+
+// runBackground 在后台执行一个请求，不占用 busy。
+//
+// 用于耗时不可控但不应阻塞窗口的操作：MCP 启动要拉起子进程并握手，
+// 可能几十秒。与 run 的区别是只禁止同一目标重复提交，其他控件保持可用。
+func (s *Settings) runBackground(work func(context.Context) func()) {
+	if s.closed || s.update == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	update := s.update
+	go func() {
+		defer cancel()
+		apply := work(ctx)
+		update(func() {
+			if s.closed {
+				return
+			}
+			apply()
+		})
+	}()
 }
 
 // tabs 绘制页签。
@@ -301,7 +325,11 @@ func (s *Settings) ensureResources() {
 }
 
 func (s *Settings) loadResources(hello *protocol.HelloResult) {
-	s.run(func(ctx context.Context) func() {
+	if s.loadingResources {
+		return
+	}
+	s.loadingResources = true
+	s.runBackground(func(ctx context.Context) func() {
 		// 三个列表互不依赖，分别记录结果；失败时不展示过期缓存。
 		var errs [3]error
 		if hello.Catalog.HasMethod(protocol.MethodSkillList) {
@@ -314,6 +342,7 @@ func (s *Settings) loadResources(hello *protocol.HelloResult) {
 			errs[2] = s.app.LoadMemory(ctx)
 		}
 		return func() {
+			s.loadingResources = false
 			if s.app.Hello() != hello || s.configUnavailable() != "" {
 				return
 			}
@@ -372,8 +401,8 @@ func (s *Settings) skillsSection(c *ui.Context, theme Theme) {
 func (s *Settings) mcpSection(c *ui.Context, theme Theme) {
 	hello := s.app.Hello()
 	canList := hello != nil && hello.Catalog.HasMethod(protocol.MethodMCPList)
-	canToggle := canList && hello.Catalog.HasMethod(protocol.MethodMCPToggle) && !s.busy
-	canReload := canList && hello.Catalog.HasMethod(protocol.MethodMCPReload) && !s.busy
+	canToggle := canList && hello.Catalog.HasMethod(protocol.MethodMCPToggle)
+	canReload := canList && hello.Catalog.HasMethod(protocol.MethodMCPReload)
 	servers := s.app.MCPServers()
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
 		ui.Text(c, locales.SettingsMCP()).FontSize(metaFontSize).Bold().TextColor(nrgba(theme.Text))
@@ -390,10 +419,16 @@ func (s *Settings) mcpSection(c *ui.Context, theme Theme) {
 		}
 		for _, server := range servers {
 			item := server
+			pending := s.mcpPending[item.Name]
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).Gap(2).Children(func() {
 					ui.Text(c, item.Name).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
-					ui.Text(c, mcpStateLabel(item.State)).FontSize(11).TextColor(nrgba(theme.TextFaint))
+					state := mcpStateLabel(item.State)
+					if pending {
+						// 切换请求在后台跑，先把状态说清楚，不让用户以为没反应。
+						state = locales.McpStarting()
+					}
+					ui.Text(c, state).FontSize(11).TextColor(nrgba(theme.TextFaint))
 					if item.Error != "" {
 						ui.Text(c, item.Error).FontSize(11).TextColor(nrgba(theme.Danger))
 					}
@@ -403,10 +438,10 @@ func (s *Settings) mcpSection(c *ui.Context, theme Theme) {
 					label = locales.ActionEnable()
 				}
 				enabled := item.Name != "" && (item.State == protocol.MCPServerDisabled || item.State == protocol.MCPServerActive || item.State == protocol.MCPServerError)
-				if quietTextAction(c, theme, label, enabled && canToggle).Clicked() && enabled && canToggle {
+				if quietTextAction(c, theme, label, enabled && canToggle && !pending).Clicked() && enabled && canToggle && !pending {
 					s.toggleMCP(item)
 				}
-				reloadEnabled := item.Name != "" && item.State == protocol.MCPServerActive && canReload
+				reloadEnabled := item.Name != "" && item.State == protocol.MCPServerActive && canReload && !pending
 				if quietTextAction(c, theme, locales.McpReload(), reloadEnabled).Clicked() && reloadEnabled {
 					s.reloadMCP(item.Name)
 				}
@@ -548,9 +583,27 @@ func (s *Settings) toggleSkill(skill protocol.SkillInfo) {
 }
 
 // toggleMCP 切换 MCP server 开关。
+//
+// 不占用 busy：启动要拉起子进程并握手，可能几十秒，不能把整个窗口锁住。
+// 只标记该 server 为 pending，避免重复点击。
 func (s *Settings) toggleMCP(server protocol.MCPServerInfo) {
+	if s.mcpPending[server.Name] {
+		return
+	}
 	active := server.State == protocol.MCPServerDisabled
-	s.request(func(ctx context.Context) error { return s.app.ToggleMCP(ctx, server.Name, active) })
+	if s.mcpPending == nil {
+		s.mcpPending = map[string]bool{}
+	}
+	s.mcpPending[server.Name] = true
+	s.runBackground(func(ctx context.Context) func() {
+		err := s.app.ToggleMCP(ctx, server.Name, active)
+		return func() {
+			delete(s.mcpPending, server.Name)
+			if err != nil {
+				s.err = err.Error()
+			}
+		}
+	})
 }
 
 // deleteMemory 删除一条记忆。
@@ -568,9 +621,24 @@ func (s *Settings) field(c *ui.Context, theme Theme, label, value string) {
 	})
 }
 
-// reloadMCP 重载指定 server。
+// reloadMCP 重载指定 server。同样不占用 busy。
 func (s *Settings) reloadMCP(name string) {
-	s.request(func(ctx context.Context) error { return s.app.ReloadMCP(ctx, name) })
+	if s.mcpPending[name] {
+		return
+	}
+	if s.mcpPending == nil {
+		s.mcpPending = map[string]bool{}
+	}
+	s.mcpPending[name] = true
+	s.runBackground(func(ctx context.Context) func() {
+		err := s.app.ReloadMCP(ctx, name)
+		return func() {
+			delete(s.mcpPending, name)
+			if err != nil {
+				s.err = err.Error()
+			}
+		}
+	})
 }
 
 // clearMemory 清空全部记忆。

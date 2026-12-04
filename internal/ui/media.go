@@ -117,8 +117,10 @@ func splitMediaSummary(text string) (refs []mediaRef, rest string) {
 
 func mediaFromPart(source protocol.AttachmentRef) mediaRef {
 	ref := mediaRef{Name: source.Name}
-	// 实时消息只用明确的 path 来源，不把其他来源的 Path 字段当作授权。
-	if source.Kind == protocol.AttachmentKindPath {
+	// 两种来源的 Path 都是绝对路径：拖拽指向原文件，粘贴指向会话附件目录。
+	// 只认 path 来源会让粘贴的图片无法预览。
+	switch source.Kind {
+	case protocol.AttachmentKindPath, protocol.AttachmentKindAttachment:
 		ref.Source = source.Path
 		if ref.Name == "" && previewablePath(ref) != "" {
 			ref.Name = filepath.Base(source.Path)

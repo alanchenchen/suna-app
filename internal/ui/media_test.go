@@ -183,17 +183,23 @@ func TestIsMediaSize(t *testing.T) {
 	}
 }
 
-func TestLiveMediaRequiresExplicitLocalPathKind(t *testing.T) {
+// 实时消息只接受两种本地来源：拖拽的 path 与粘贴的 attachment。
+// 其他来源（URL、空）不把 Path 字段当作可读授权。
+func TestLiveMediaAcceptsLocalSourceKinds(t *testing.T) {
 	local := filepath.Join(t.TempDir(), "a.png")
-	for _, kind := range []string{"", protocol.AttachmentKindURL, protocol.AttachmentKindAttachment} {
+	// URL 与空来源不读 Path。
+	for _, kind := range []string{"", protocol.AttachmentKindURL} {
 		ref := mediaFromPart(protocol.AttachmentRef{Kind: kind, Path: local, Name: "a.png", Size: 1024})
 		if ref.Source != "" || ref.Name != "a.png" || ref.Size != "1.0KB" {
 			t.Fatalf("source kind %q: %+v", kind, ref)
 		}
 	}
-	ref := mediaFromPart(protocol.AttachmentRef{Kind: protocol.AttachmentKindPath, Path: local})
-	if previewablePath(ref) != local || ref.Name != "a.png" {
-		t.Fatalf("local ref: %+v", ref)
+	// 拖拽与粘贴都是绝对本地路径，都能预览。
+	for _, kind := range []string{protocol.AttachmentKindPath, protocol.AttachmentKindAttachment} {
+		ref := mediaFromPart(protocol.AttachmentRef{Kind: kind, Path: local})
+		if previewablePath(ref) != local || ref.Name != "a.png" {
+			t.Fatalf("local ref %q: %+v", kind, ref)
+		}
 	}
 }
 

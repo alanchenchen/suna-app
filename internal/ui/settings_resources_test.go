@@ -114,9 +114,13 @@ func TestSettingsMCPWireAndPending(t *testing.T) {
 	if len(toggle) != 2 || toggle["name"] != "example-server" || toggle["active"] != true {
 		t.Fatalf("toggle=%s", req.Params)
 	}
-	workspaceText(t, tester, locales.SettingsLoading())
-	if !s.busy {
-		t.Fatal("not pending")
+	// MCP 切换不占用 busy：窗口保持可用，只把这一行标成启动中。
+	workspaceText(t, tester, locales.McpStarting())
+	if s.busy {
+		t.Fatal("mcp toggle must not block the whole window")
+	}
+	if !s.mcpPending["example-server"] {
+		t.Fatal("mcp server not marked pending")
 	}
 	close(release)
 	nextWizardUpdate(t, updates)()
