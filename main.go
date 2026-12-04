@@ -19,6 +19,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// defaultHeight 按屏幕工作区决定初始高度。
+//
+// 写死 860 在 900 高的笔记本屏幕上几乎占满，看起来像最大化。
+// 大屏仍用设计值，小屏按比例收缩，并留出四周呼吸空间。
+// 用户仍可自由拖拽，MyGo 会记住尺寸。
+func defaultHeight() int {
+	const designHeight = 860
+	display := mygo.Screen.PrimaryDisplay()
+	if display.WorkArea.Height <= 0 {
+		return designHeight
+	}
+	limit := int(float64(display.WorkArea.Height) * 0.72)
+	return max(minHeight, min(designHeight, limit))
+}
+
+// minHeight 与窗口选项里的 MinHeight 一致。
+const minHeight = 620
+
 func main() {
 	if code, handled := runInstallerCommand(os.Args[1:]); handled {
 		os.Exit(code)
@@ -38,7 +56,7 @@ func main() {
 		opts := mygo.WindowOptions{
 			Title:     "Suna",
 			Width:     720,
-			Height:    860,
+			Height:    defaultHeight(),
 			MinWidth:  520,
 			MinHeight: 620,
 			// MyGo 保存窗口位置与尺寸。

@@ -205,9 +205,15 @@ func (p *Pet) View(c *ui.Context, theme Theme) {
 	// 位移用 Translate 而不是 MarginTop：MarginTop 会改变布局高度，
 	// 把下面的文案一起推着动。Translate 只移动绘制，布局尺寸不变。
 	body.Translate(0, -p.bob())
-	ui.Column(c).Size(size, size).Children(func() {
+	// Shrink(0) 防止外层 Column 在 AlignItems(Center) 的父级里被拉伸：
+	// 被拉伸时宠物会多占高度，把下面的文案推远。
+	// 外层不要 Size：Column 的 Size 是内容区，加上子元素后总高会翻倍。
+	// 用 Shrink(0) 让容器贴着 body 的实际尺寸。
+	ui.Column(c).Shrink(0).Children(func() {
 		body.Children(func() {
-			ui.Column(c).Fill().Center().Children(func() {
+			// 眼睛层用 Size 而不是 Fill：Fill 会按百分比再撑一倍高度，
+			// 让宠物实际占位变成 size 的两倍。
+			ui.Column(c).Size(size, size).Center().Children(func() {
 				ui.Row(c).Gap(gap).AlignItems(ui.Center).Children(func() {
 					for i := 0; i < 2; i++ {
 						eye := ui.Box(c).Size(eyeW, eyeH).Radius(eyeRadius).Background(eyeColor)
