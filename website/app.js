@@ -37,7 +37,6 @@
       winBody: "An installer that puts Suna.exe in place and adds an entry to Installed apps.",
       downloadDmg: "Download .dmg",
       downloadSetup: "Download installer",
-      browseReleases: "See all downloads",
       signNote: "Heads up: macOS builds are ad-hoc signed without Developer ID or notarization, and Windows builds have no Authenticode signature. Your system may ask you to confirm the first launch. Automatic updates are verified by the App itself.",
       dataTitle: "Where your stuff lives",
       d1Title: "One ~/.suna, two clients",
@@ -109,7 +108,6 @@
       winBody: "安装程序，会放好 Suna.exe，并加进「已安装的应用」。",
       downloadDmg: "下载 .dmg",
       downloadSetup: "下载安装程序",
-      browseReleases: "查看全部下载",
       signNote: "提醒一下：macOS 是 ad hoc 签名，没有 Developer ID 和公证；Windows 没有 Authenticode。首次打开系统可能要你确认。自动更新由 App 自己验签。",
       dataTitle: "你的东西放在哪",
       d1Title: "一个 ~/.suna，两个客户端",
@@ -148,7 +146,14 @@
   };
 
   const releasesPage = "https://github.com/alanchenchen/suna-app/releases";
-  const latestReleaseAPI = "https://api.github.com/repos/alanchenchen/suna-app/releases/latest";
+  // 直链不需要 GitHub API：releases/download/<tag>/<文件名> 就是产物地址。
+  // 未认证的 API 每小时只有 60 次，访客一多就限流，下载按钮会退回 Releases 页。
+  const downloadBase = "https://github.com/alanchenchen/suna-app/releases/download/";
+  // 版本号从仓库里的 suna-app-info.json 读：raw.githubusercontent.com 带 CORS 头，
+  // releases/download 没有，所以不能直接 fetch 产物路径。
+  const infoURL = "https://raw.githubusercontent.com/alanchenchen/suna-app/main/suna-app-info.json";
+  // fallbackVersion 是页面发布时已知的版本；拿不到时用它。
+  const fallbackVersion = "v0.1.0";
 
   const root = document.documentElement;
   const langButton = document.getElementById("lang");
@@ -257,8 +262,8 @@
   const arch = detectArch(navigator.userAgent, platform);
 
   const downloadState = {
-    // assets 来自 GitHub API；为空时只链接到 Releases 页面。
-    assets: [],
+    // version 从 Releases 页的 latest 重定向读出；失败时用 fallbackVersion。
+    version: fallbackVersion,
     // chosen 记录用户在每个卡片里手动选过的架构，避免每次重绘回退。
     chosen: {},
     render() {
@@ -273,27 +278,22 @@
         for (const button of card.querySelectorAll(".arch button")) {
           button.setAttribute("aria-pressed", String(button.dataset.arch === wantArch));
         }
-        const asset = findAsset(os, wantArch);
         const table = messages[locale];
         const base = os === "darwin" ? table.downloadDmg : table.downloadSetup;
-        link.href = asset ? asset.browser_download_url : releasesPage;
+        const name = this.assetName(os, wantArch);
+        link.href = name;
         link.textContent = base;
-        link.title = asset ? asset.name : table.browseReleases;
+        link.title = this.version + " · " + (os === "darwin" ? "dmg" : "exe");
       }
     },
+    // assetName 按 MyGo 的产物命名拼直链，不需要 API。
+    assetName(os, wantArch) {
+      const file = os === "darwin"
+        ? `suna-${this.version.slice(1)}-${wantArch}.dmg`
+        : `suna-setup-${this.version.slice(1)}-${wantArch}.exe`;
+      return downloadBase + this.version + "/" + file;
+    },
   };
-
-  function findAsset(os, wantArch) {
-    if (!downloadState.assets.length) return null;
-    // 产物命名：suna-<版本>-<架构>.dmg / suna-setup-<版本>-<架构>.exe。
-    const pattern = os === "darwin"
-      ? /^suna-(.+)-(arm64|amd64)\.dmg$/
-      : /^suna-setup-(.+)-(arm64|amd64)\.exe$/;
-    return downloadState.assets.find((a) => {
-      const match = pattern.exec(a.name);
-      return match && match[2] === wantArch;
-    }) || null;
-  }
 
   for (const button of document.querySelectorAll(".arch button")) {
     button.addEventListener("click", () => {
@@ -304,17 +304,18 @@
     });
   }
 
+  // 读仓库里的 suna-app-info.json 拿当前版本；失败时用 fallbackVersion。
   async function loadLatest() {
     try {
-      const response = await fetch(latestReleaseAPI, { headers: { Accept: "application/vnd.github+json" } });
+      const response = await fetch(infoURL, { cache: "no-cache" });
       if (!response.ok) return;
-      const release = await response.json();
-      if (Array.isArray(release.assets)) {
-        downloadState.assets = release.assets;
+      const info = await response.json();
+      if (typeof info.version === "string" && /^\d+\.\d+\.\d+/.test(info.version)) {
+        downloadState.version = "v" + info.version;
         downloadState.render();
       }
     } catch {
-      // 离线或限流时保留 Releases 页面链接，不影响其余内容。
+      // 离线或读取失败时保留 fallbackVersion 拼出的直链。
     }
   }
 
