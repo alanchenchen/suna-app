@@ -12,7 +12,9 @@ import (
 )
 
 // usageSummary 把用量、后台摘要和手动压缩放在同一个入口。
-func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.CompactState, compact func(), canCompact, narrow bool) {
+// usageSummary 绘制上下文摘要。supportCompact 只控制提示文案是否出现：
+// 压缩入口在 ··· 菜单，弹层里不放可点动作。
+func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.CompactState, supportCompact, narrow bool) {
 	msg := locales.In(c.Locale())
 	label, text := msg.UsageContext(), msg.UsageContext()
 	pct := u.ContextPercent()
@@ -89,12 +91,11 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 				}
 			})
 		}
-		if compact != nil {
+		if supportCompact {
 			ui.Box(c).FillWidth().Height(1).Background(nrgba(theme.Border))
-			quietTextAction(c, theme, msg.ActionCompactManually(), canCompact).Justify(ui.Start).FillWidth().OnClick(func() {
-				*open = false
-				compact()
-			})
+			// 只留一句提示：压缩是不可逆操作，不在弹层里放按钮，
+			// 避免滑过上下文条时误触。
+			ui.Text(c, msg.CompactEntryHint()).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 		}
 	})
 }

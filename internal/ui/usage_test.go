@@ -73,7 +73,7 @@ func TestCompactPresentation(t *testing.T) {
 	msg := locales.In("en")
 	bg := &protocol.CompactState{State: "preparing", Kind: protocol.CompactKindTools}
 	short, detail := compactContextStatus(msg, bg)
-	if short != msg.CompactBackground() || detail != msg.CompactBackgroundScope(msg.CompactScopeTools()) || compactWaitStatus(msg, bg) != "" {
+	if short != msg.CompactBackground() || detail != msg.CompactBackgroundScope(msg.CompactScopeTools()) || waitLabel(msg, bg) != "" {
 		t.Fatal("background status misplaced")
 	}
 	bg.State = "ready"
@@ -81,11 +81,11 @@ func TestCompactPresentation(t *testing.T) {
 		t.Fatal("ready must not claim applied")
 	}
 	bg.Wait = "hard_limit"
-	if compactWaitStatus(msg, bg) == "" {
+	if waitLabel(msg, bg) == "" {
 		t.Fatal("blocking ready hidden")
 	}
 	bg.Wait = "future"
-	if compactWaitStatus(msg, bg) != "" {
+	if waitLabel(msg, bg) != "" {
 		t.Fatal("unknown wait treated as blocking")
 	}
 	bg.State = "failed"

@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
 	"github.com/alanchenchen/suna-app/internal/timeline"
@@ -67,14 +68,37 @@ func compactBlocking(state *protocol.CompactState) bool {
 		(state.State == "preparing" || state.State == "ready")
 }
 
-func compactWaitStatus(msg locales.Messages, state *protocol.CompactState) string {
+// compactWaitStatus 返回压缩等待提示，带已用时长。
+//
+// 没有时长时界面看起来像卡住了；用户只能去 TUI 确认还在跑。
+// 与 TUI 一致：Runtime 上报的准备耗时 + 本地从收到起的时长。
+func compactWaitStatus(c *ui.Context, msg locales.Messages, state *protocol.CompactState, receivedAt time.Time) string {
+	label, ticking := compactWaitLabel(msg, state, receivedAt, c.Now())
+	if ticking {
+		// 每秒刷新一次，让用户看到确实在推进。
+		c.After(time.Second)
+	}
+	return label
+}
+
+// compactWaitLabel 是 compactWaitStatus 的纯函数部分，便于测试。
+// ticking 报告是否需要在下一帧刷新。
+func compactWaitLabel(msg locales.Messages, state *protocol.CompactState, receivedAt, now time.Time) (label string, ticking bool) {
 	if !compactBlocking(state) {
-		return ""
+		return "", false
 	}
-	if state.Wait == "manual" {
-		return msg.CompactManualWait()
+	base := msg.CompactManualWait()
+	if state.Wait != "manual" {
+		base = msg.CompactWait()
 	}
-	return msg.CompactWait()
+	elapsed := time.Duration(state.PrepareElapsedMs) * time.Millisecond
+	if !receivedAt.IsZero() {
+		elapsed += now.Sub(receivedAt)
+	}
+	if elapsed <= 0 {
+		return base, false
+	}
+	return msg.CompactWaitElapsed(base, formatDuration(elapsed)), true
 }
 
 func compactScope(msg locales.Messages, kind protocol.CompactKind) string {

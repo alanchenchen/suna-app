@@ -53,7 +53,7 @@ func (s *Screen) liveTail(theme Theme) func(*ui.Context) {
 			} else if !compactBlocking(state) || (run != nil && run.Active() && run.Stage != timeline.StageCompact && run.Phase != protocol.AgentRunPhaseCompact) {
 				s.composer.statusLine(c, theme, run, blocked)
 			}
-			if label := compactWaitStatus(locales.In(c.Locale()), state); label != "" {
+			if label := compactWaitStatus(c, locales.In(c.Locale()), state, s.app.Timeline().CompactReceivedAt()); label != "" {
 				ui.Text(c, label).Role(ui.RoleStatus).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			}
 		})

@@ -36,15 +36,17 @@ func (s *Screen) chatActionControls(c *ui.Context, theme Theme) {
 		ui.Spacer(c).Grow(1)
 		hello, tl := s.app.Hello(), s.app.Timeline()
 		state := tl.Compact()
-		var compact func()
-		if hello != nil && hello.Catalog.HasMethod(protocol.MethodSessionCompact) && hello.Catalog.HasNotification(protocol.NotifySessionCompactState) {
-			compact = s.compact
-		}
+		// 压缩入口在 ··· 菜单；这里只决定提示文案是否出现。
+		supportCompact := hello != nil && hello.Catalog.HasMethod(protocol.MethodSessionCompact) && hello.Catalog.HasNotification(protocol.NotifySessionCompactState)
 		width, _ := c.Size()
 		narrow := width-s.sidebarExtent < 660
-		usageSummary(c.Key("context:"+id), theme, tl.LatestUsage(), state, compact, s.chatActionReady() && !compactBlocking(state), narrow)
+		usageSummary(c.Key("context:"+id), theme, tl.LatestUsage(), state, supportCompact, narrow)
 		more := quietGlyphAction(c.Key("chat-more:"+id), theme, "···", msg.ActionChatMore(), true).Shrink(0)
 		more.PopoverMenuButton(func(m *ui.Menu) {
+			// 压缩不可逆，放在菜单里需要两次点击，不会滑到就触发。
+			if supportCompact && m.Item(msg.ActionCompactManually()).Disabled(!s.chatActionReady() || compactBlocking(state)).Chosen() {
+				s.compact()
+			}
 			if m.Item(msg.ActionClearCurrent()).Danger().Disabled(!s.canClearCurrent()).Chosen() {
 				s.requestChatConfirmation(true, id)
 			}

@@ -195,6 +195,9 @@ type Timeline struct {
 	compact *protocol.CompactState
 	// compactAppliedAt 是收到 applied 的本地时刻，用于短暂提示。
 	compactAppliedAt time.Time
+	// compactReceivedAt 是首次收到当前 compact_id 的本地时刻。
+	// Runtime 只在状态变化时上报 elapsed，界面要每秒推进就得自己计时。
+	compactReceivedAt time.Time
 	// 已观察过的 ID 不允许在切换到另一候选后倒退；true 表示终态。
 	compactSeen map[string]bool
 
@@ -404,4 +407,11 @@ func (t *Timeline) CompactAppliedAt() time.Time {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.compactAppliedAt
+}
+
+// CompactReceivedAt 返回首次收到当前 compact_id 的本地时刻。
+func (t *Timeline) CompactReceivedAt() time.Time {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return t.compactReceivedAt
 }

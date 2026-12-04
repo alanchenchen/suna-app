@@ -49,6 +49,9 @@ func (t *Timeline) handleCompactState(data []byte) {
 
 // setCompact 同时更新提示及其时间戳；调用方必须持有写锁。
 func (t *Timeline) setCompact(state *protocol.CompactState, appliedAt time.Time) {
+	if state != nil && (t.compact == nil || t.compact.CompactID != state.CompactID) {
+		t.compactReceivedAt = time.Now()
+	}
 	t.compact = state
 	t.compactAppliedAt = appliedAt
 	if state != nil {

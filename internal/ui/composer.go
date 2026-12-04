@@ -26,8 +26,6 @@ type Composer struct {
 	draft string
 	// focus 表示输入框应获得焦点。
 	focus bool
-	// sendT 是发送按钮的强调程度（0..1），随草稿有无平滑过渡。
-	sendT float32
 	// attachments 是待发送的图片，发送后清空。图片先留在内存，
 	// 等会话创建后再写入附件目录，避免空会话与暂存文件。
 	attachments []attachment
@@ -121,7 +119,6 @@ func (c *Composer) Clear() {
 // View 绘制输入区。
 func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steering []*timeline.Steering, interactionPending bool, onSend func(text string), onSteer func(text string), onCancel func(), padding float32, footer ...func()) {
 	blocked := c.inputBlocked(run, interactionPending)
-	c.advance()
 
 	ui.Column(ctx).FillWidth().Gap(10).Padding(0, padding).Children(func() {
 		card := ui.Column(ctx).FillWidth().MinHeight(composerHeight).Radius(composerRadius).
@@ -251,25 +248,6 @@ func truncateName(name string, maxRunes int) string {
 	return string(runes[:keep]) + "…" + ext
 }
 
-// advance 推进发送按钮的颜色过渡。
-//
-// 用简单的指数逼近而不是弹簧：按钮颜色变化应该安静，不该有弹跳感。
-func (c *Composer) advance() {
-	target := float32(0)
-	if strings.TrimSpace(c.draft) != "" || len(c.attachments) > 0 {
-		target = 1
-	}
-	if c.sendT == target {
-		return
-	}
-	const step float32 = 0.22
-	if c.sendT < target {
-		c.sendT = min(1, c.sendT+step)
-		return
-	}
-	c.sendT = max(0, c.sendT-step)
-}
-
 // input 绘制无边框输入框：卡片本身承担背景与描边。
 //
 // 运行中提交变成 steering（排队到下一安全边界），否则新建一条消息。
@@ -354,7 +332,7 @@ func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run,
 		}
 
 		btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize/2).
-			Role(ui.RoleButton).Label(locales.ActionStop()).Disabled(blocked || onCancel == nil).
+			Role(ui.RoleButton).Label(locales.ActionStop()).Disabled(!canCancelRun(run, blocked) || onCancel == nil).
 			Background(nrgba(theme.Surface)).
 			Border(1, nrgba(theme.BorderStrong))
 		btn.Children(func() {
@@ -363,27 +341,34 @@ func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run,
 				ui.Box(ctx).Size(10, 10).Radius(2).Background(nrgba(theme.TextMuted))
 			})
 		})
-		actionCursor(btn, !blocked && onCancel != nil).OnClick(onCancel)
+		actionCursor(btn, canCancelRun(run, blocked) && onCancel != nil).OnClick(onCancel)
 		return
 	}
 
-	// 按钮底色与箭头色随草稿有无平滑过渡。
-	bg := blend(theme.Surface, theme.Accent, c.sendT)
-	arrow := blend(theme.TextFaint, theme.Background, c.sendT)
+	// 按钮底色与箭头色随草稿有无过渡；由 MyGo 的 Transition 驱动，
+	// 不手写进度：手写只能靠外部重绘推进，停手就卡在半路。
+	filled := strings.TrimSpace(c.draft) != "" || len(c.attachments) > 0
+	bg, arrow := theme.Surface, theme.TextFaint
+	shadow := withAlpha(theme.Accent, 0)
+	if filled {
+		bg = theme.Accent
+		arrow = theme.Background
+		shadow = withAlpha(theme.Accent, 0x50)
+	}
 
 	canSend := !blocked && onSend != nil && (strings.TrimSpace(c.draft) != "" || len(c.attachments) != 0)
-	btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize / 2).
+	btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize/2).
 		Role(ui.RoleButton).Label(locales.ActionSend()).Disabled(!canSend).
-		Background(nrgba(bg))
+		Background(nrgba(bg)).
+		Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Colors: true, Shadows: true}).
+		Shadow(0, 2, 8, 0, nrgba(shadow))
 	if canSend {
 		btn.Cursor(ui.CursorPointer).Tooltip(locales.EnterHint())
 	}
-	if c.sendT > 0.05 {
-		btn.Shadow(0, 2, 8, 0, nrgba(withAlpha(theme.Accent, uint8(0x50*c.sendT))))
-	}
 	btn.Children(func() {
 		ui.Column(ctx).Fill().Center().Children(func() {
-			ui.Text(ctx, "↑").FontSize(16).Bold().TextColor(nrgba(arrow))
+			ui.Text(ctx, "↑").FontSize(16).Bold().TextColor(nrgba(arrow)).
+				Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Colors: true})
 		})
 	})
 	btn.OnClick(func() { c.submitRun(run, onSend, onSteer) })
@@ -391,7 +376,20 @@ func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run,
 
 func composerRunBlocked(run *timeline.Run, interactionPending bool) bool {
 	return interactionPending || (run.Active() && (!run.CanControl || run.State == protocol.AgentRunCancelling ||
-		run.Phase == protocol.AgentRunPhaseGuard || run.Phase == protocol.AgentRunPhaseAsk))
+		run.Phase == protocol.AgentRunPhaseGuard || run.Phase == protocol.AgentRunPhaseAsk ||
+		// 压缩中不能发消息：Runtime 不接受新输入，但允许取消。
+		run.Phase == protocol.AgentRunPhaseCompact || run.Stage == timeline.StageCompact))
+}
+
+// canCancelRun 报告停止按钮是否可用。
+//
+// 压缩阶段算 blocked（不能发消息），但 Runtime 允许取消，所以这里单独放行。
+func canCancelRun(run *timeline.Run, blocked bool) bool {
+	if !blocked {
+		return true
+	}
+	return run.Active() && run.CanControl &&
+		(run.Phase == protocol.AgentRunPhaseCompact || run.Stage == timeline.StageCompact)
 }
 
 func (c *Composer) cancelPending(run *timeline.Run) bool {

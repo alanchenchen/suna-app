@@ -542,6 +542,9 @@ func (s *Screen) submit(text string) {
 			c.createdSessionID = ""
 			c.focus = true
 			s.newChatCWD, s.newChatModelRef = "", ""
+			// 用户上滚后发消息，视口仍停在原处，看不到自己刚发的那条。
+			// 发送成功就回到末尾并恢复跟随，和切会话的行为一致。
+			s.chatScroll.resumeAtEnd()
 		}
 	})
 }
@@ -801,12 +804,36 @@ func (s *Screen) composerRunTarget() (*timeline.Run, *timeline.Controller) {
 	return run, control
 }
 
+// compactRunTarget 返回正在压缩的 run，用于提供取消。
+//
+// 压缩阶段被 composerRunBlocked 挡住（不能发消息），但 Runtime 允许取消，
+// 所以单独给停止按钮一条路径。
+func (s *Screen) compactRunTarget() (*timeline.Run, *timeline.Controller) {
+	a := s.app
+	if a.Status() != app.StatusReady || a.CurrentSessionID() == "" {
+		return nil, nil
+	}
+	tl, control := a.Timeline(), a.Control()
+	run := tl.Run()
+	if control == nil || !run.Active() || run.ID == "" || !run.CanControl {
+		return nil, nil
+	}
+	if run.Phase != protocol.AgentRunPhaseCompact && run.Stage != timeline.StageCompact {
+		return nil, nil
+	}
+	return run, control
+}
+
 func (s *Screen) composerRunAction() (*timeline.Run, *timeline.Controller) {
 	c := s.composer
 	if c.busy() || c.stagedChat {
 		return nil, nil
 	}
 	run, control := s.composerRunTarget()
+	if run == nil {
+		// 压缩中不能发消息，但可以取消。
+		run, control = s.compactRunTarget()
+	}
 	if c.cancelPending(run) {
 		return nil, nil
 	}
@@ -833,7 +860,11 @@ func (s *Screen) steer(text string) {
 		if err := control.Steer(ctx.ctx, run.ID, newClientMsgID(), text); err != nil {
 			return func() { s.showToast(locales.ErrorSteer() + err.Error()) }
 		}
-		return func() { c.Clear() }
+		return func() {
+			c.Clear()
+			// 补充说明也回到末尾，否则看不到刚发出的那条。
+			s.chatScroll.resumeAtEnd()
+		}
 	})
 }
 
