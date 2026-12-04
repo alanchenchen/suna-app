@@ -4065,3 +4065,13 @@ func ErrorImageMissing() string { return In(i18n.Locale()).ErrorImageMissing() }
 func (msgs Messages) ErrorImageMissing() string {
 	return Catalog.Format(msgs.locale, "errorImageMissing", nil)
 }
+
+// ActionDismissUpdate says "Dismiss"
+// in the language the app shows.
+func ActionDismissUpdate() string { return In(i18n.Locale()).ActionDismissUpdate() }
+
+// ActionDismissUpdate says "Dismiss"
+// in the language of msgs.
+func (msgs Messages) ActionDismissUpdate() string {
+	return Catalog.Format(msgs.locale, "actionDismissUpdate", nil)
+}

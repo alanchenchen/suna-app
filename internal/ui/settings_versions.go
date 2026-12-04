@@ -86,6 +86,19 @@ func (s *Settings) appVersionRow(c *ui.Context, theme Theme, msg locales.Message
 	if s.app.Starting() || s.app.RuntimeUpdate().Phase != "" {
 		install = nil
 	}
+	// 设置页已经列出了版本与检查按钮，再画一份完整横幅就是重复。
+	// 可用更新只给一行紧凑提示 + 安装按钮；下载/重启这类进行中的状态
+	// 必须完整可见，继续用共享横幅。
+	if state.state == UpdateAvailable || state.state == UpdateFailed {
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, msg.UpdateAvailable(state.version)).FontSize(metaFontSize).
+				TextColor(nrgba(theme.TextMuted)).Grow(1)
+			if actionCursor(ui.Button(c, msg.ActionInstallRestart()).Disabled(install == nil), install != nil).Clicked() {
+				install()
+			}
+		})
+		return
+	}
 	u.updateBanner(c, theme, state, install)
 }
 

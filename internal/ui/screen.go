@@ -89,6 +89,8 @@ func (s *Screen) View(c *ui.Context) {
 				ui.Box(c).FillWidth().Height(bar.Height).Shrink(0).DragWindow()
 			}
 			s.status.View(c, s.theme)
+			// 不兼容页是阻塞状态：即使主窗口收起过提示，这里也必须显示，
+			// 否则用户看不到恢复路径。
 			if !s.app.Starting() && !s.status.runtimeUpdateInProgress() && s.app.Status() == app.StatusIncompatible {
 				UpdateBanner(c, s.theme, s.updater, s.installUpdate)
 			}
@@ -108,8 +110,8 @@ func (s *Screen) View(c *ui.Context) {
 	theme := s.theme
 	ui.Column(c).Fill().Background(nrgba(theme.Background)).Children(func() {
 		s.titleBar(c, theme)
-		// 更新提示条：只在有可用更新或下载中时出现。
-		if s.updater.State() != UpdateIdle && s.updater.State() != UpdateChecking {
+		// 更新提示条：只在有可用更新或下载中时出现；用户收起后不再显示。
+		if s.updater.State() != UpdateIdle && s.updater.State() != UpdateChecking && !s.updater.Dismissed() {
 			ui.Column(c).FillWidth().Padding(8, 16).Children(func() {
 				UpdateBanner(c, theme, s.updater, s.installUpdate)
 			})

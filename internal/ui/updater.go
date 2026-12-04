@@ -60,6 +60,9 @@ type updateSnapshot struct {
 	notes    string
 	progress float64
 	err      string
+	// dismissed 表示用户主动收起横幅；本次运行内同一版本不再弹出。
+	// 只存在内存：不写配置，下次启动重新检查并重新显示。
+	dismissed bool
 }
 
 type updateCheckResult uint8
@@ -90,15 +93,21 @@ type Updater struct {
 	runtimeNeedsCompanion func(tag string) bool
 	// pairedRuntimeTag 返回当前 App 版本验收过的 Runtime 版本；nil 时不提示。
 	pairedRuntimeTag func() string
+	// notesOpen 记录更新说明是否展开；只在 UI 线程读写。
+	notesOpen bool
+	// dismiss 收起当前版本的提示；由 Screen 注入，设置窗口不提供。
+	dismiss func()
 }
 
 // NewUpdater 连接 App 更新与 Runtime 提示展示；传 nil 时不显示配套提示。
 func NewUpdater(runtimeNeedsCompanion func(tag string) bool, pairedRuntimeTag func() string) *Updater {
-	return &Updater{
+	u := &Updater{
 		backend:               mygoUpdateBackend(),
 		runtimeNeedsCompanion: runtimeNeedsCompanion,
 		pairedRuntimeTag:      pairedRuntimeTag,
 	}
+	u.dismiss = u.Dismiss
+	return u
 }
 
 func (u *Updater) snapshot() updateSnapshot {
@@ -108,6 +117,21 @@ func (u *Updater) snapshot() updateSnapshot {
 }
 
 func (u *Updater) State() UpdateState { return u.snapshot().state }
+
+// Dismiss 收起当前版本的更新提示。
+//
+// 只对「有可用更新」生效：下载中与待重启不能隐藏，否则用户看不到进度。
+// 收起只影响本次运行：不写任何配置，下次启动仍会检查并显示。
+func (u *Updater) Dismiss() {
+	u.mu.Lock()
+	if u.state == UpdateAvailable || u.state == UpdateFailed {
+		u.dismissed = true
+	}
+	u.mu.Unlock()
+}
+
+// Dismissed 报告当前版本的提示是否已被用户收起。
+func (u *Updater) Dismissed() bool { return u.snapshot().dismissed }
 
 // Enabled 报告此安装能否在应用内更新：开发构建、未签名的构建或
 // 不可写的安装位置都不能，此时不应提供检查按钮。
@@ -297,20 +321,44 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 				if actionCursor(ui.Button(c, action).Disabled(onInstall == nil), onInstall != nil).Clicked() {
 					onInstall()
 				}
+				// 关闭只收起提示，不改变更新状态；下载中与待重启不提供关闭。
+				if u.dismiss != nil {
+					quietGlyphAction(c, theme, "×", msg.ActionDismissUpdate(), true).OnClick(u.dismiss)
+				}
 			})
 			if hint != "" {
 				ui.Text(c, hint).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			}
 			if s.notes != "" {
-				// 更新说明来自 MyGo 清单（CHANGELOG 的当前版本段），
-				// 限高内滚，不把横幅撑满；不加载远程图片。
-				ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Focusable().
-					Label(msg.UpdateNotes()).Children(func() {
-					markdown.View(c, s.notes, &markdown.Options{
-						Theme:  &markdown.Theme{FontSize: hintFontSize, Text: nrgba(theme.TextMuted), Strong: nrgba(theme.Text), BlockSpacing: 0.4},
-						Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
+				// 更新说明默认收起：横幅是常驻 UI，展开长 Markdown 会抢注意力。
+				// 展开后限高内滚，不把横幅撑满；不加载远程图片。
+				expanded := u.notesOpen
+				ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(msg.UpdateNotes()).Expanded(expanded).
+					AlignSelf(ui.Start).Radius(5).Cursor(ui.CursorPointer).
+					OnClick(func() { u.toggleNotes() }).Children(func() {
+					ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+						ui.Box(c).Role(ui.RoleNone).Size(10, 12).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+							x, y, fg := r.X, r.Y, nrgba(theme.TextMuted)
+							if expanded {
+								p.Line(x+2, y+4, x+5, y+7, 1.4, fg)
+								p.Line(x+5, y+7, x+8, y+4, 1.4, fg)
+							} else {
+								p.Line(x+4, y+2, x+7, y+5, 1.4, fg)
+								p.Line(x+7, y+5, x+4, y+8, 1.4, fg)
+							}
+						})
+						ui.Text(c, msg.UpdateNotes()).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 					})
 				})
+				if expanded {
+					ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Focusable().
+						Label(msg.UpdateNotes()).Children(func() {
+						markdown.View(c, s.notes, &markdown.Options{
+							Theme:  &markdown.Theme{FontSize: hintFontSize, Text: nrgba(theme.TextMuted), Strong: nrgba(theme.Text), BlockSpacing: 0.4},
+							Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
+						})
+					})
+				}
 			}
 		})
 	case UpdateDownloading:
@@ -341,6 +389,9 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 		})
 	}
 }
+
+// toggleNotes 切换更新说明的展开状态；只在 UI 线程调用。
+func (u *Updater) toggleNotes() { u.notesOpen = !u.notesOpen }
 
 // formatPercent 把 0..1 格式化成百分比。
 //
