@@ -212,7 +212,7 @@ func TestProcessSubtaskChildrenOnlyShowSafeFlatSummaries(t *testing.T) {
 		if a.Role == ui.RoleDisclosure && a.Name != msg.ProcessSubtask()+" · "+msg.ActionDone() {
 			t.Errorf("child tool should not be expandable: %+v", a)
 		}
-		for _, hidden := range []string{"/docs/", ".env", "<API_KEY>", "--example", "private", msg.ToolTruncated()} {
+		for _, hidden := range []string{"/docs/", ".env", "<API_KEY>", "--example", "private"} {
 			if strings.Contains(a.Name+a.Description+a.Value, hidden) {
 				t.Errorf("child tool exposed %q: %+v", hidden, a)
 			}

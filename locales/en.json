@@ -56,7 +56,6 @@
   "reasoningThinking": "Thinking…",
   "toolSteps": "{count} steps · {summary}",
   "toolGuardWaiting": "Waiting for approval",
-  "toolTruncated": "truncated",
   "guardTitle": "Approval needed",
   "steeringQueued": "Queued",
   "imageLabel": "Image",

@@ -596,16 +596,6 @@ func (msgs Messages) ToolGuardWaiting() string {
 	return Catalog.Format(msgs.locale, "toolGuardWaiting", nil)
 }
 
-// ToolTruncated says "truncated"
-// in the language the app shows.
-func ToolTruncated() string { return In(i18n.Locale()).ToolTruncated() }
-
-// ToolTruncated says "truncated"
-// in the language of msgs.
-func (msgs Messages) ToolTruncated() string {
-	return Catalog.Format(msgs.locale, "toolTruncated", nil)
-}
-
 // GuardTitle says "Approval needed"
 // in the language the app shows.
 func GuardTitle() string { return In(i18n.Locale()).GuardTitle() }

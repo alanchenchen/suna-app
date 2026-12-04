@@ -56,7 +56,6 @@
   "reasoningThinking": "正在思考…",
   "toolSteps": "{count} 个步骤 · {summary}",
   "toolGuardWaiting": "等待确认",
-  "toolTruncated": "已截断",
   "guardTitle": "需要确认",
   "steeringQueued": "已排队",
   "imageLabel": "图片",
