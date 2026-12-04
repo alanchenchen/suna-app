@@ -19,22 +19,23 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// pairedReleaseTag is stamped by the release linker, not read from the environment.
-var pairedReleaseTag string
-
 // StableReleaseTag reports whether tag is a canonical stable, full release tag.
 func StableReleaseTag(tag string) bool {
 	return strings.HasPrefix(tag, "v") && strings.Count(tag, ".") == 2 &&
 		!strings.ContainsAny(tag, "+-") && semver.IsValid(tag) && semver.Canonical(tag) == tag
 }
 
-// PairedReleaseTag returns the trusted release stamped into this build, or an
-// empty string if the build is unstamped or the stamp is invalid.
-func PairedReleaseTag() string {
-	if !StableReleaseTag(pairedReleaseTag) {
+// FetchPairedTag 返回当前 App 版本验收过的 Runtime 版本。
+//
+// 它来自同一 release 里的 suna-app-info.json，不再链接进二进制：
+// 发版时只维护一处，App 更新后读自己版本的元信息。
+// 读不到时返回空串，调用方保留现状而不猜版本。
+func FetchPairedTag(ctx context.Context, appVersion string) string {
+	info, err := FetchReleaseInfo(ctx, appVersion)
+	if err != nil {
 		return ""
 	}
-	return pairedReleaseTag
+	return info.RuntimeVersion
 }
 
 var installMu sync.Mutex
@@ -50,9 +51,9 @@ func (i *Installer) installPinned(ctx context.Context, replace bool) error {
 }
 
 func (i *Installer) installPinnedRelease(ctx context.Context, replace bool, beforeReplace func() error) error {
-	tag := PairedReleaseTag()
-	if tag == "" {
-		return errors.New("this app build has no valid paired runtime release tag")
+	tag := i.pairedTag(ctx)
+	if !StableReleaseTag(tag) {
+		return errors.New("no paired runtime version for this App release")
 	}
 	if replace && beforeReplace == nil {
 		return errors.New("managed runtime update requires a before-replace check")

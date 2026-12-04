@@ -73,17 +73,17 @@ func TestSettingsVersionsManualCheckFeedback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			started, release := make(chan struct{}), make(chan struct{})
 			var calls atomic.Int32
-			u := &Updater{backend: updateBackend{check: func(ctx context.Context) (*mygo.Update, string, error) {
+			u := &Updater{backend: updateBackend{check: func(ctx context.Context) (*mygo.Update, error) {
 				if calls.Add(1) == 1 {
 					// 静默启动检查立即返回；相同的结果只在手动检查后提示。
-					return nil, "", tc.err
+					return nil, tc.err
 				}
 				close(started)
 				select {
 				case <-release:
-					return nil, "", tc.err
+					return nil, tc.err
 				case <-ctx.Done():
-					return nil, "", ctx.Err()
+					return nil, ctx.Err()
 				}
 			}}}
 			s, updates := prepareVersionsCheck(t, u, nil)
@@ -132,17 +132,17 @@ func TestSettingsVersionsReusesStartupOfferAndInstall(t *testing.T) {
 	var checks atomic.Int32
 	offer := &mygo.Update{Version: "42.0.0"}
 	u := &Updater{backend: updateBackend{
-		check: func(ctx context.Context) (*mygo.Update, string, error) {
+		check: func(ctx context.Context) (*mygo.Update, error) {
 			if checks.Add(1) != 1 {
 				t.Error("unexpected second update check")
-				return nil, "", errors.New("unexpected second check")
+				return nil, errors.New("unexpected second check")
 			}
 			close(started)
 			select {
 			case <-release:
-				return offer, "", nil
+				return offer, nil
 			case <-ctx.Done():
-				return nil, "", ctx.Err()
+				return nil, ctx.Err()
 			}
 		},
 		install: func(_ context.Context, got *mygo.Update, _ func(int64, int64)) error {
@@ -179,16 +179,16 @@ func TestSettingsVersionsReusesStartupOfferAndInstall(t *testing.T) {
 func TestSettingsVersionsJoinsStartupCheckWithoutOffer(t *testing.T) {
 	started, release, startupDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var calls atomic.Int32
-	u := &Updater{backend: updateBackend{check: func(ctx context.Context) (*mygo.Update, string, error) {
+	u := &Updater{backend: updateBackend{check: func(ctx context.Context) (*mygo.Update, error) {
 		if calls.Add(1) != 1 {
-			return nil, "", errors.New("unexpected second check")
+			return nil, errors.New("unexpected second check")
 		}
 		close(started)
 		select {
 		case <-release:
-			return nil, "", nil
+			return nil, nil
 		case <-ctx.Done():
-			return nil, "", ctx.Err()
+			return nil, ctx.Err()
 		}
 	}}}
 	s, updates := prepareVersionsCheck(t, u, nil)
@@ -214,10 +214,10 @@ func TestSettingsVersionsJoinsStartupCheckWithoutOffer(t *testing.T) {
 
 func TestSettingsVersionsCloseCancelsManualCheck(t *testing.T) {
 	started := make(chan struct{})
-	u := &Updater{backend: updateBackend{check: func(ctx context.Context) (*mygo.Update, string, error) {
+	u := &Updater{backend: updateBackend{check: func(ctx context.Context) (*mygo.Update, error) {
 		close(started)
 		<-ctx.Done()
-		return nil, "", ctx.Err()
+		return nil, ctx.Err()
 	}}}
 	s, updates := prepareVersionsCheck(t, u, nil)
 	tester := newVersionsTester(s)

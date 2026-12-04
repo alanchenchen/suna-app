@@ -29,9 +29,6 @@ func TestPairedRuntime(t *testing.T) {
 	if !StableReleaseTag(tag) {
 		t.Fatalf("SUNA_APP_PAIRED_RUNTIME_VERSION must be a canonical stable release tag, got %q", tag)
 	}
-	oldTag := pairedReleaseTag
-	pairedReleaseTag = tag
-	t.Cleanup(func() { pairedReleaseTag = oldTag })
 	goos, goarch := goruntime.GOOS, goruntime.GOARCH
 	asset := assetName(goos, goarch)
 	nativeArch := map[string]string{"amd64": "X64", "arm64": "ARM64"}[goarch]
@@ -53,7 +50,8 @@ func TestPairedRuntime(t *testing.T) {
 	wellKnownPaths = func() []string { return nil }
 	t.Cleanup(func() { lookPath, wellKnownPaths = oldLookPath, oldWellKnownPaths })
 
-	installer := NewInstaller()
+	installer := testInstaller()
+	installer.PairedTag = func(context.Context, string) string { return tag }
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 	if err := installer.Install(ctx); err != nil {

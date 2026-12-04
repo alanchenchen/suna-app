@@ -7,7 +7,6 @@ import (
 
 	"github.com/alanchenchen/suna-app/internal/app"
 	"github.com/alanchenchen/suna-app/internal/protocol"
-	"github.com/alanchenchen/suna-app/internal/runtime"
 	"github.com/alanchenchen/suna-app/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -32,7 +31,7 @@ func (s *StatusScreen) runtimeInfo(hello *protocol.HelloResult, msg locales.Mess
 		if s.app.Status() == app.StatusIncompatible {
 			switch {
 			case s.app.CanUpdateRuntime():
-				info.Hint = msg.RuntimePairedVersion(runtime.PairedReleaseTag())
+				info.Hint = msg.RuntimePairedVersion(s.app.PairedRuntimeTag())
 				info.ActionLabel, info.Action = msg.ActionUpdateRuntime(), s.updateRuntime
 			case s.app.RuntimeUpgradeAvailable():
 				info.Hint = msg.RuntimeUpdateCloseClients()

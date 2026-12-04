@@ -10,6 +10,9 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/alanchenchen/suna-app/internal/version"
+	"github.com/egoist/mygo/netproxy"
 )
 
 // releaseBaseURL is the official release download base; tests use a local server.
@@ -42,19 +45,37 @@ type Installer struct {
 	Client *http.Client
 	// OnProgress 在进度变化时回调；必须快速返回。
 	OnProgress func(InstallProgress)
+	// AppVersion 是当前 App 版本，用来读自己 release 的元信息。
+	AppVersion string
+	// PairedTag 可替换配套版本的来源；nil 时读 release 元信息。
+	PairedTag func(context.Context, string) string
 	// 测试安装流程时可替换版本探测，不依赖启动 shell 或系统首次执行延迟。
 	readVersion func(context.Context, string) (string, error)
 }
 
 // NewInstaller 创建安装器。
+//
+// 下载走 netproxy：系统代理与 VPN 必须覆盖 Runtime 下载，否则 App 能更新
+// 而 Runtime 装不上。
 func NewInstaller() *Installer {
-	return &Installer{Client: &http.Client{Timeout: installTimeout}}
+	return &Installer{
+		Client:     &http.Client{Timeout: installTimeout, Transport: netproxy.Transport()},
+		AppVersion: version.Current(),
+	}
 }
 
 func (i *Installer) progress(p InstallProgress) {
 	if i.OnProgress != nil {
 		i.OnProgress(p)
 	}
+}
+
+// pairedTag 返回本 App 版本验收过的 Runtime 版本。
+func (i *Installer) pairedTag(ctx context.Context) string {
+	if i.PairedTag != nil {
+		return i.PairedTag(ctx, i.AppVersion)
+	}
+	return FetchPairedTag(ctx, i.AppVersion)
 }
 
 // Install downloads and verifies the pinned release, then installs only if no

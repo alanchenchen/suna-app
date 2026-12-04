@@ -3,16 +3,20 @@ package ui
 import (
 	"context"
 	"errors"
-	"strconv"
 	"sync"
 
 	"github.com/alanchenchen/suna-app/internal/version"
 	"github.com/alanchenchen/suna-app/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 // UpdateState 是自更新的当前状态。
+// updateNotesMaxHeight 限制更新说明的高度，超出在内部滚动。
+const updateNotesMaxHeight float32 = 200
+
 type UpdateState uint8
 
 const (
@@ -28,7 +32,7 @@ const (
 // updateBackend keeps the MyGo boundary replaceable without contacting a feed
 // or relaunching the application in tests. It is immutable after construction.
 type updateBackend struct {
-	check    func(context.Context) (*mygo.Update, string, error)
+	check    func(context.Context) (*mygo.Update, error)
 	install  func(context.Context, *mygo.Update, func(int64, int64)) error
 	relaunch func(...string)
 	// enabled 报告此安装能否在应用内更新；nil 时视为可以（测试注入）。
@@ -37,8 +41,10 @@ type updateBackend struct {
 
 func mygoUpdateBackend() updateBackend {
 	return updateBackend{
-		check: func(ctx context.Context) (*mygo.Update, string, error) {
-			return checkAppUpdate(ctx, githubAppUpdateSource{}, checkMyGoWithSource)
+		// 直接用 MyGo 的检查：feed 与公钥由 mygo build 编译进二进制，
+		// 不需要在 App 里再包一层 UpdateSource。
+		check: func(ctx context.Context) (*mygo.Update, error) {
+			return mygo.Updater.Check(ctx)
 		},
 		install: func(ctx context.Context, update *mygo.Update, progress func(int64, int64)) error {
 			return update.Install(ctx, progress)
@@ -49,11 +55,11 @@ func mygoUpdateBackend() updateBackend {
 }
 
 type updateSnapshot struct {
-	state       UpdateState
-	version     string
-	runtimeHint string // 未签名，仅用于展示。
-	progress    float64
-	err         string
+	state    UpdateState
+	version  string
+	notes    string
+	progress float64
+	err      string
 }
 
 type updateCheckResult uint8
@@ -82,11 +88,17 @@ type Updater struct {
 
 	// 仅在绘制时查询当前 Runtime，不影响下载、安装、重启参数或 Runtime 生命周期。
 	runtimeNeedsCompanion func(tag string) bool
+	// pairedRuntimeTag 返回当前 App 版本验收过的 Runtime 版本；nil 时不提示。
+	pairedRuntimeTag func() string
 }
 
 // NewUpdater 连接 App 更新与 Runtime 提示展示；传 nil 时不显示配套提示。
-func NewUpdater(runtimeNeedsCompanion func(tag string) bool) *Updater {
-	return &Updater{backend: mygoUpdateBackend(), runtimeNeedsCompanion: runtimeNeedsCompanion}
+func NewUpdater(runtimeNeedsCompanion func(tag string) bool, pairedRuntimeTag func() string) *Updater {
+	return &Updater{
+		backend:               mygoUpdateBackend(),
+		runtimeNeedsCompanion: runtimeNeedsCompanion,
+		pairedRuntimeTag:      pairedRuntimeTag,
+	}
 }
 
 func (u *Updater) snapshot() updateSnapshot {
@@ -138,7 +150,7 @@ func (u *Updater) beginCheck() (*updateCheck, bool) {
 func (u *Updater) runCheck(ctx context.Context, checking *updateCheck, onChange func()) {
 	notifyUpdate(onChange)
 
-	update, runtimeHint, err := u.backend.check(ctx)
+	update, err := u.backend.check(ctx)
 	u.mu.Lock()
 	u.state = UpdateIdle
 	switch {
@@ -151,7 +163,7 @@ func (u *Updater) runCheck(ctx context.Context, checking *updateCheck, onChange 
 	default:
 		u.update = update
 		u.version = update.Version
-		u.runtimeHint = runtimeHint
+		u.notes = update.Notes
 		u.state = UpdateAvailable
 	}
 	u.checking = nil
@@ -272,8 +284,11 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 			label, action = label+" · "+msg.McpError(), msg.ActionRetry()
 		}
 		hint := ""
-		if s.runtimeHint != "" && u.runtimeNeedsCompanion != nil && u.runtimeNeedsCompanion(s.runtimeHint) {
-			hint = msg.AppUpdateRuntimeCompanion(s.runtimeHint)
+		// 配套 Runtime 版本来自 App 的 release 元信息；未读到时只显示 App 更新。
+		if u.pairedRuntimeTag != nil {
+			if tag := u.pairedRuntimeTag(); tag != "" && u.runtimeNeedsCompanion != nil && u.runtimeNeedsCompanion(tag) {
+				hint = msg.AppUpdateRuntimeCompanion(tag)
+			}
 		}
 		ui.Column(c).FillWidth().Padding(8, 12).Radius(8).
 			Background(nrgba(theme.AccentSoft)).Gap(4).Children(func() {
@@ -286,13 +301,34 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 			if hint != "" {
 				ui.Text(c, hint).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			}
+			if s.notes != "" {
+				// 更新说明来自 MyGo 清单（CHANGELOG 的当前版本段），
+				// 限高内滚，不把横幅撑满；不加载远程图片。
+				ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Focusable().
+					Label(msg.UpdateNotes()).Children(func() {
+					markdown.View(c, s.notes, &markdown.Options{
+						Theme:  &markdown.Theme{FontSize: hintFontSize, Text: nrgba(theme.TextMuted), Strong: nrgba(theme.Text), BlockSpacing: 0.4},
+						Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
+					})
+				})
+			}
 		})
 	case UpdateDownloading:
-		ui.Row(c).FillWidth().Padding(8, 12).Radius(8).
-			Background(nrgba(theme.AccentSoft)).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, msg.UpdateDownloading()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
-			ui.Text(c, formatPercent(s.progress)).FontSize(metaFontSize).
-				TextColor(nrgba(theme.TextFaint))
+		ui.Column(c).FillWidth().Padding(8, 12).Radius(8).
+			Background(nrgba(theme.AccentSoft)).Gap(6).Children(func() {
+			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, msg.UpdateDownloading()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted)).Grow(1)
+				ui.Text(c, formatPercent(c.Locale(), s.progress)).FontSize(metaFontSize).
+					TextColor(nrgba(theme.TextFaint))
+			})
+			// 进度条：与状态页同一种画法，按实际宽度填充。
+			ui.Box(c).FillWidth().Height(4).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(r, nrgba(theme.Border), 2)
+				if s.progress > 0 {
+					r.W *= float32(min(s.progress, 1))
+					p.Fill(r, nrgba(theme.Accent), 2)
+				}
+			})
 		})
 	case UpdateRestarting:
 		ui.Text(c, msg.UpdateReady()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
@@ -307,14 +343,16 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 }
 
 // formatPercent 把 0..1 格式化成百分比。
-func formatPercent(v float64) string {
+//
+// 用 i18n 的百分比格式：符号位置与空格由 locale 决定，不手写 "%"。
+func formatPercent(locale string, v float64) string {
 	if v <= 0 {
-		return "0%"
+		return i18n.FormatNumber(locale, 0, i18n.NumberOptions{Percent: true})
 	}
 	if v >= 1 {
-		return "100%"
+		return i18n.FormatNumber(locale, 1, i18n.NumberOptions{Percent: true})
 	}
-	return strconv.Itoa(int(v*100)) + "%"
+	return i18n.FormatNumber(locale, v, i18n.NumberOptions{Percent: true})
 }
 
 // CurrentVersion 返回当前 App 版本，供设置页展示。

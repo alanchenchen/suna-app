@@ -389,5 +389,6 @@
   "uninstallRuntimeBusy": "Suna 可能还在使用。运行组件及共享数据已保留。",
   "uninstallRuntimeUnverified": "无法确认运行组件的安装归属或数据目录，未自动移除。",
   "uninstallDataIncomplete": "未能完成运行组件或共享数据的清理。请检查 ~/.suna 中剩余的文件。",
-  "uninstallFilesIncomplete": "部分 App 偏好或日志未能清理。"
+  "uninstallFilesIncomplete": "部分 App 偏好或日志未能清理。",
+  "updateNotes": "更新内容"
 }

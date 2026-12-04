@@ -211,6 +211,15 @@ func (a *App) RuntimeNeedsCompanion(tag string) bool {
 		runtime.RuntimeUpgradeNeeded(a.hello.RuntimeVersion, tag)
 }
 
+// PairedRuntimeTag 返回当前 App 版本验收过的 Runtime 版本；未读到为空。
+//
+// 只用于展示与自动升级判断；缺失时调用方保留现状。
+func (a *App) PairedRuntimeTag() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.pairedRuntimeTag
+}
+
 // RuntimeUpgradeAvailable 在不兼容页用磁盘版本判断是否有恢复路径。
 func (a *App) RuntimeUpgradeAvailable() bool {
 	a.mu.RLock()

@@ -156,7 +156,7 @@ func TestUninstallLeavesFilesChangedAfterPlanning(t *testing.T) {
 func TestInstallReceiptCoversPublishedBinary(t *testing.T) {
 	withStubs(t, t.TempDir(), "", nil)
 	withFakeRelease(t, fakeRelease(t, []byte("verified runtime"), false))
-	if err := NewInstaller().Install(t.Context()); err != nil {
+	if err := testInstaller().Install(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if err := uninstallFiles(managedBinaryPath(), false, func() error { return nil }); err != nil {

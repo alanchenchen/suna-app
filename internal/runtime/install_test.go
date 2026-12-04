@@ -18,12 +18,16 @@ import (
 
 const testPairedReleaseTag = "v0.32.3"
 
-func useTestPairedRelease(t *testing.T) {
-	t.Helper()
-	old := pairedReleaseTag
-	pairedReleaseTag = testPairedReleaseTag
-	t.Cleanup(func() { pairedReleaseTag = old })
+// testPairedTag 是测试用的配套版本来源，不访问网络。
+func testPairedTag(context.Context, string) string { return testPairedReleaseTag }
+
+// testInstaller 构造一个不访问 release 元信息的安装器。
+func testInstaller() *Installer {
+	return &Installer{Client: http.DefaultClient, PairedTag: testPairedTag}
 }
+
+// useTestPairedRelease 保留调用点语义：配套版本由 testInstaller 注入。
+func useTestPairedRelease(*testing.T) {}
 
 // fakeRelease 启动一个假的 GitHub Releases API，返回 asset 与 checksums。
 //
@@ -125,7 +129,7 @@ func TestInstallFullFlow(t *testing.T) {
 	withFakeRelease(t, server)
 
 	var phases []InstallPhase
-	installer := NewInstaller()
+	installer := testInstaller()
 	installer.OnProgress = func(p InstallProgress) { phases = append(phases, p.Phase) }
 
 	if err := installer.Install(context.Background()); err != nil {
@@ -166,7 +170,7 @@ func TestInstallRejectsBadChecksum(t *testing.T) {
 	server := fakeRelease(t, []byte("fake"), true)
 	withFakeRelease(t, server)
 
-	installer := NewInstaller()
+	installer := testInstaller()
 	err := installer.Install(context.Background())
 	if err == nil {
 		t.Fatal("Install() = nil, want checksum error")
@@ -192,7 +196,7 @@ func TestInstallFailureLeavesNoTrace(t *testing.T) {
 	t.Cleanup(server.Close)
 	withFakeRelease(t, server)
 
-	installer := NewInstaller()
+	installer := testInstaller()
 	if err := installer.Install(context.Background()); err == nil {
 		t.Fatal("Install() = nil, want error")
 	}

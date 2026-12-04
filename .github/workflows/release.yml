@@ -15,16 +15,14 @@ jobs:
     outputs:
       runtime_version: ${{ steps.metadata.outputs.runtime_version }}
       prerelease: ${{ steps.metadata.outputs.prerelease }}
-      notes_base64: ${{ steps.metadata.outputs.notes_base64 }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Read annotated tag metadata
+      - name: Read release metadata
         id: metadata
         env:
           TAG: ${{ github.ref_name }}
@@ -84,33 +82,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.27.4"
+          go-version-file: go.mod
 
       - name: Test
         run: |
           go vet ./...
           go test ./...
 
-      # Consume the same validated metadata as the smoke jobs; the trailer is
-      # omitted from public release notes.
-      - name: Stamp version and restore tag notes
+      # 版本与更新说明都在仓库里：CI 不改写任何文件，只校验 tag 与它们一致。
+      - name: Check version and notes
         env:
           TAG: ${{ github.ref_name }}
-          NOTES_BASE64: ${{ needs.metadata.outputs.notes_base64 }}
         run: |
-          python3 - <<'PY'
-          import base64, json, os, pathlib
-          pathlib.Path('release-notes.md').write_bytes(base64.b64decode(os.environ['NOTES_BASE64'], validate=True))
-          p = pathlib.Path('mygo.json')
-          cfg = json.loads(p.read_text())
-          cfg['version'] = os.environ['TAG'][1:]
-          p.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + '\n')
-          PY
+          go run ./tools/release notes "$TAG" > release-notes.md
+          test -s release-notes.md
 
       # MyGo requires makensis on non-Windows hosts; otherwise it silently
       # skips the Windows installer. Verification below requires both EXEs.
@@ -122,8 +112,6 @@ jobs:
       - name: Build signed update archives
         env:
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.UPDATER_PRIVATE_KEY }}
-          # MyGo appends MYGO_LDFLAGS to its own linker flags.
-          MYGO_LDFLAGS: -X github.com/alanchenchen/suna-app/internal/runtime.pairedReleaseTag=${{ needs.metadata.outputs.runtime_version }}
         run: |
           test -n "$MYGO_UPDATER_PRIVATE_KEY" || { echo 'Missing updater signing key' >&2; exit 1; }
           go tool mygo build -platform darwin/arm64

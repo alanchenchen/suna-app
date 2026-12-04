@@ -3901,3 +3901,13 @@ func UninstallFilesIncomplete() string { return In(i18n.Locale()).UninstallFiles
 func (msgs Messages) UninstallFilesIncomplete() string {
 	return Catalog.Format(msgs.locale, "uninstallFilesIncomplete", nil)
 }
+
+// UpdateNotes says "What's new"
+// in the language the app shows.
+func UpdateNotes() string { return In(i18n.Locale()).UpdateNotes() }
+
+// UpdateNotes says "What's new"
+// in the language of msgs.
+func (msgs Messages) UpdateNotes() string {
+	return Catalog.Format(msgs.locale, "updateNotes", nil)
+}

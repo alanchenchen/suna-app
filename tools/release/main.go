@@ -36,6 +36,19 @@ type config struct {
 	} `json:"updates"`
 }
 
+// readConfig 读取 mygo.json。
+func readConfig(path string) (config, error) {
+	var c config
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return c, err
+	}
+	if err := json.Unmarshal(data, &c); err != nil {
+		return c, fmt.Errorf("invalid %s: %w", path, err)
+	}
+	return c, nil
+}
+
 var targets = []string{"darwin-amd64", "darwin-arm64", "windows-amd64", "windows-arm64"}
 
 func checkSigned(dir, expectedURL string, a artifact, key ed25519.PublicKey) (string, error) {
@@ -113,6 +126,11 @@ func stage(build, dest, repo, tag, runtimeTag string, c config) error {
 		return nil
 	}
 	base := "https://github.com/" + repo + "/releases/download/" + url.PathEscape(tag) + "/"
+	// App 元信息与平台无关，只写一次；它随其他产物一起发布。
+	if err := writeReleaseInfo(dest, c.Version, runtimeTag); err != nil {
+		return err
+	}
+	names = append(names, releaseInfoName)
 	for _, target := range targets {
 		dir := filepath.Join(build, target)
 		manifestName := "update-" + target + ".json"
@@ -150,26 +168,10 @@ func stage(build, dest, repo, tag, runtimeTag string, c config) error {
 				return err
 			}
 		}
-		// Manifest 字段仅作展示；可信的 Runtime pin 位于签名归档内的可执行文件。
-		// 使用 RawMessage 保留 MyGo 原有字段，并只在验证归档签名后写入预览字段。
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
-			return fmt.Errorf("invalid manifest %s", manifestName)
-		}
-		pinJSON, err := json.Marshal(runtimeTag)
-		if err != nil {
+		// 清单原样保留 MyGo 字段，不注入自定义字段：App 用 MyGo 原生检查。
+		if err := copyAsset(dir, manifestName); err != nil {
 			return err
 		}
-		fields["runtime_version"] = pinJSON
-		staged, err := json.MarshalIndent(fields, "", "  ")
-		if err != nil {
-			return err
-		}
-		staged = append(staged, '\n')
-		if err := os.WriteFile(filepath.Join(dest, manifestName), staged, 0644); err != nil {
-			return err
-		}
-		names = append(names, manifestName)
 		var installer string
 		if strings.HasPrefix(target, "darwin-") {
 			installer = slug + "-" + c.Version + "-" + strings.TrimPrefix(target, "darwin-") + ".dmg"
@@ -202,22 +204,27 @@ func stage(build, dest, repo, tag, runtimeTag string, c config) error {
 }
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == "metadata" {
-		if err := writeMetadata(os.Args[2]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+	if len(os.Args) == 3 {
+		switch os.Args[1] {
+		case "metadata":
+			if err := writeMetadata(os.Args[2]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
+		case "notes":
+			if err := printNotes(os.Args[2]); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		}
-		return
 	}
 	if len(os.Args) != 6 {
-		fmt.Fprintln(os.Stderr, "usage: release BUILD DEST REPOSITORY TAG RUNTIME_TAG | release metadata TAG")
+		fmt.Fprintln(os.Stderr, "usage: release BUILD DEST REPOSITORY TAG RUNTIME_TAG | release metadata TAG | release notes TAG")
 		os.Exit(2)
 	}
-	data, err := os.ReadFile("mygo.json")
-	var c config
-	if err == nil {
-		err = json.Unmarshal(data, &c)
-	}
+	c, err := readConfig("mygo.json")
 	if err == nil {
 		err = stage(os.Args[1], os.Args[2], os.Args[3], os.Args[4], os.Args[5], c)
 	}

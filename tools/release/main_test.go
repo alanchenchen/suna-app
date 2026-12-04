@@ -66,6 +66,21 @@ func TestStage(t *testing.T) {
 	if err := stage(build, dest, "owner/repo", "v1.2.3", "v4.5.6", c); err != nil {
 		t.Fatal(err)
 	}
+	// App 元信息随产物发布，且被 checksums.txt 收录。
+	infoData, err := os.ReadFile(filepath.Join(dest, releaseInfoName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var info releaseInfo
+	if err := json.Unmarshal(infoData, &info); err != nil {
+		t.Fatal(err)
+	}
+	if info.Version != "1.2.3" || info.RuntimeVersion != "v4.5.6" {
+		t.Fatalf("release info = %+v", info)
+	}
+	if sums, err := os.ReadFile(filepath.Join(dest, "checksums.txt")); err != nil || !strings.Contains(string(sums), releaseInfoName) {
+		t.Fatalf("release info missing from checksums: %v", err)
+	}
 	for _, target := range targets {
 		data, err := os.ReadFile(filepath.Join(dest, "update-"+target+".json"))
 		if err != nil {
@@ -75,9 +90,9 @@ func TestStage(t *testing.T) {
 		if err := json.Unmarshal(data, &got); err != nil {
 			t.Fatal(err)
 		}
-		var pin string
-		if err := json.Unmarshal(got["runtime_version"], &pin); err != nil || pin != "v4.5.6" {
-			t.Fatalf("%s: pin %q, error %v", target, pin, err)
+		// 清单保持 MyGo 原样：不再注入 runtime_version。
+		if _, ok := got["runtime_version"]; ok {
+			t.Fatalf("%s: manifest must not carry a custom runtime_version", target)
 		}
 		if _, ok := got["signature"]; !ok {
 			t.Fatalf("%s: signature missing", target)

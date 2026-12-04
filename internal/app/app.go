@@ -80,9 +80,12 @@ type App struct {
 	launchRuntime      func(context.Context, string) (runtime.ServeResult, error)
 	observeRuntime     func(int) (runtimeProcess, error)
 	readRuntimeVersion func(context.Context, string) (string, error)
-	pairedRuntimeTag   string
-	installUpdate      func(context.Context, func(runtime.InstallProgress), func() error) error
-	updateExitLimit    time.Duration
+	// pairedRuntimeTag 来自当前 App 版本的 release 元信息，连接后异步读一次。
+	pairedRuntimeTag string
+	pairedTagOnce    sync.Once
+	readPairedTag    func(context.Context, string) string
+	installUpdate    func(context.Context, func(runtime.InstallProgress), func() error) error
+	updateExitLimit  time.Duration
 	// endpointOverride 仅供测试注入 fake Runtime；每次连接都重新读取。
 	endpointOverride string
 }
@@ -100,7 +103,7 @@ func New() *App {
 		launchRuntime:      runtime.Launch,
 		observeRuntime:     observeRuntimeProcess,
 		readRuntimeVersion: runtime.ReadManagedVersion,
-		pairedRuntimeTag:   runtime.PairedReleaseTag(),
+		readPairedTag:      runtime.FetchPairedTag,
 		installUpdate:      installRuntimeUpdate,
 		updateExitLimit:    runtimeUpdateExitTimeout,
 	}

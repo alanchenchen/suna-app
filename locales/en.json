@@ -396,5 +396,6 @@
   "uninstallRuntimeBusy": "Suna may still be in use. The Runtime and its shared data were left in place.",
   "uninstallRuntimeUnverified": "The Runtime installation or data location could not be verified. It was not removed automatically.",
   "uninstallDataIncomplete": "Could not finish cleaning up the Runtime or its shared data. Check ~/.suna for remaining files.",
-  "uninstallFilesIncomplete": "Some App preferences or logs could not be removed."
+  "uninstallFilesIncomplete": "Some App preferences or logs could not be removed.",
+  "updateNotes": "What's new"
 }

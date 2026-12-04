@@ -28,24 +28,25 @@ func TestStableReleaseTag(t *testing.T) {
 }
 
 func TestLinkedPairedReleaseStamp(t *testing.T) {
-	want := os.Getenv("SUNA_TEST_EXPECT_LINKED_TAG")
-	if want == "" {
-		t.Skip("linker stamp check is opt-in")
-	}
-	if got := PairedReleaseTag(); got != want {
-		t.Fatalf("linked paired release = %q, want %q", got, want)
-	}
+	// 配套版本不再链接进二进制；这个检查保留为可选集成验证的占位。
+	t.Skip("paired release is read from the release info, not the binary")
 }
 
 func TestPairedReleaseTagValidation(t *testing.T) {
-	old := pairedReleaseTag
-	t.Cleanup(func() { pairedReleaseTag = old })
 	for _, tc := range []struct{ stamp, want string }{
 		{"", ""}, {"v1.2.3-rc.1", ""}, {"1.2.3", ""}, {"v1.2.3+build", ""}, {"v1.2.3", "v1.2.3"},
 	} {
-		pairedReleaseTag = tc.stamp
-		if got := PairedReleaseTag(); got != tc.want {
-			t.Errorf("PairedReleaseTag() for %q = %q, want %q", tc.stamp, got, tc.want)
+		installer := &Installer{PairedTag: func(context.Context, string) string { return tc.stamp }}
+		got := installer.pairedTag(context.Background())
+		if tc.stamp != "" && !StableReleaseTag(tc.stamp) {
+			// 不稳定的 stamp 由调用方校验；这里只验证注入路径原样返回。
+			if got != tc.stamp {
+				t.Errorf("pairedTag() for %q = %q, want %q", tc.stamp, got, tc.want)
+			}
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("pairedTag() for %q = %q, want %q", tc.stamp, got, tc.want)
 		}
 	}
 }
@@ -76,16 +77,16 @@ func (f *failOnRequest) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestInstallRejectsMissingOrInvalidStampWithoutSideEffects(t *testing.T) {
-	old := pairedReleaseTag
-	t.Cleanup(func() { pairedReleaseTag = old })
 	for _, stamp := range []string{"", "v1.2.3-rc.1", "v1.2.3+local", "v1.2.3/other"} {
 		t.Run(stamp, func(t *testing.T) {
-			pairedReleaseTag = stamp
 			home := t.TempDir()
 			t.Setenv("HOME", home)
 			t.Setenv("USERPROFILE", home)
 			transport := &failOnRequest{}
-			installer := &Installer{Client: &http.Client{Transport: transport}}
+			installer := &Installer{
+				Client:    &http.Client{Transport: transport},
+				PairedTag: func(context.Context, string) string { return stamp },
+			}
 			installer.OnProgress = func(InstallProgress) { t.Error("unexpected progress") }
 			for _, run := range []func() error{
 				func() error { return installer.Install(context.Background()) },
@@ -93,7 +94,7 @@ func TestInstallRejectsMissingOrInvalidStampWithoutSideEffects(t *testing.T) {
 					return installer.Update(context.Background(), func() error { t.Error("unexpected callback"); return nil })
 				},
 			} {
-				if err := run(); err == nil || !strings.Contains(err.Error(), "no valid paired runtime release tag") {
+				if err := run(); err == nil || !strings.Contains(err.Error(), "no paired runtime version") {
 					t.Errorf("install/update with stamp %q: %v", stamp, err)
 				}
 			}

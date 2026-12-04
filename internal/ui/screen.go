@@ -54,7 +54,7 @@ func NewScreen(a *app.App, theme Theme) *Screen {
 		card:     &InteractionView{},
 		status:   NewStatusScreen(a),
 		composer: composer,
-		updater:  NewUpdater(a.RuntimeNeedsCompanion),
+		updater:  NewUpdater(a.RuntimeNeedsCompanion, a.PairedRuntimeTag),
 	}
 	composer.onResume = screen.resumeRun
 	composer.onSteerRemove = screen.removeSteering

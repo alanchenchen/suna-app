@@ -1,73 +1,133 @@
 package main
 
 import (
-	"bytes"
-	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 var appTagPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?$`)
 var runtimeTagPattern = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 
-// parseTagObject 只接受末尾唯一的 Runtime-Version trailer，避免说明与构建使用不同版本。
-func parseTagObject(appTag string, raw []byte) (runtimeTag, notes string, err error) {
-	if !appTagPattern.MatchString(appTag) {
-		return "", "", fmt.Errorf("expected a v-prefixed App version tag without build metadata")
-	}
-	_, body, ok := bytes.Cut(raw, []byte("\n\n"))
-	if !ok || !utf8.Valid(body) {
-		return "", "", fmt.Errorf("invalid annotated tag object")
-	}
-	text := string(body)
-	// 签名属于 tag 对象而不是公开说明；只接受尾部标准签名块。
-	for _, marker := range []string{"\n-----BEGIN PGP SIGNATURE-----", "\n-----BEGIN SSH SIGNATURE-----", "\n-----BEGIN SIGNED MESSAGE-----"} {
-		if i := strings.Index(text, marker); i >= 0 {
-			text = text[:i]
-			break
-		}
-	}
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	count := 0
-	for _, line := range lines {
-		// 即使拼写大小写或格式错误也当作重复/无效 trailer，不能隐藏第二个值。
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "runtime-version:") {
-			count++
-		}
-	}
-	if count != 1 || len(lines) < 2 {
-		return "", "", fmt.Errorf("annotated tag must contain exactly one Runtime-Version trailer and nonempty notes")
-	}
-	last := lines[len(lines)-1]
-	const prefix = "Runtime-Version: "
-	if !strings.HasPrefix(last, prefix) || !runtimeTagPattern.MatchString(strings.TrimPrefix(last, prefix)) {
-		return "", "", fmt.Errorf("final trailer must be Runtime-Version: vX.Y.Z with a stable Runtime version")
-	}
-	notes = strings.TrimRight(strings.Join(lines[:len(lines)-1], "\n"), "\n")
-	if strings.TrimSpace(notes) == "" {
-		return "", "", fmt.Errorf("annotated tag notes must not be empty")
-	}
-	return strings.TrimPrefix(last, prefix), notes + "\n", nil
+// releaseInfoName 是 App 自己的发版元信息，与安装包并列发布。
+//
+// 不写进 MyGo 的更新清单：清单由框架生成和校验，App 只在需要时单独读这一份。
+const releaseInfoName = "suna-app-info.json"
+
+// changelogName 是更新说明的唯一来源：MyGo 从中取清单 notes，
+// 这里取同一段作为 GitHub Release 正文。
+const changelogName = "CHANGELOG.md"
+
+// releaseInfo 是 App 的发版元信息，与同一 tag 的安装包一起发布。
+//
+// 它不签名，也不授权任何安装：只说明这个 App 版本验收过哪个 Runtime。
+type releaseInfo struct {
+	Version        string `json:"version"`
+	RuntimeVersion string `json:"runtime_version"`
 }
 
-func writeMetadata(tag string) error {
-	if !appTagPattern.MatchString(tag) {
-		return fmt.Errorf("invalid App version tag")
+// readReleaseInfo 读取仓库里的发版元信息，它是配套 Runtime 版本的唯一来源。
+func readReleaseInfo(path string) (releaseInfo, error) {
+	var info releaseInfo
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return info, err
 	}
-	ref := "refs/tags/" + tag
-	kind, err := exec.Command("git", "cat-file", "-t", ref).Output()
-	if err != nil || strings.TrimSpace(string(kind)) != "tag" {
-		return fmt.Errorf("release tag must be annotated")
+	if err := json.Unmarshal(data, &info); err != nil {
+		return info, fmt.Errorf("invalid %s: %w", path, err)
 	}
-	raw, err := exec.Command("git", "cat-file", "tag", ref).Output()
+	if !runtimeTagPattern.MatchString(info.RuntimeVersion) {
+		return info, fmt.Errorf("%s must hold a stable Runtime version", path)
+	}
+	return info, nil
+}
+
+// writeReleaseInfo 把元信息写进发布目录，版本取自 tag。
+func writeReleaseInfo(dest, version, runtimeTag string) error {
+	info := releaseInfo{Version: version, RuntimeVersion: runtimeTag}
+	data, err := json.MarshalIndent(info, "", "  ")
 	if err != nil {
 		return err
 	}
-	pin, notes, err := parseTagObject(tag, raw)
+	return os.WriteFile(filepath.Join(dest, releaseInfoName), append(data, '\n'), 0644)
+}
+
+// changelogNotes 取 CHANGELOG 中 version 对应的段落。
+//
+// 与 MyGo 的 update.ReleaseNotes 同一规则：`## 1.2.0` 或
+// `## [1.2.0](link) - 2026-01-01`，到下一个二级标题为止。
+// 两边读同一段，Release 页面与 App 内显示的说明不会漂移。
+func changelogNotes(changelog, version string) (string, error) {
+	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	var notes []string
+	in := false
+	for _, line := range strings.Split(strings.ReplaceAll(changelog, "\r\n", "\n"), "\n") {
+		rest, ok := strings.CutPrefix(line, "## ")
+		if ok {
+			if in {
+				break
+			}
+			fields := strings.Fields(rest)
+			in = len(fields) > 0 && headingVersion(fields[0]) == version
+			continue
+		}
+		if in {
+			notes = append(notes, line)
+		}
+	}
+	text := strings.TrimSpace(strings.Join(notes, "\n"))
+	if text == "" {
+		return "", fmt.Errorf("%s has no notes for %s: add a \"## %s\" section", changelogName, version, version)
+	}
+	return text + "\n", nil
+}
+
+// headingVersion 取标题开头的版本号，兼容 `[1.2.0]` 与 `[1.2.0](link)`。
+func headingVersion(s string) string {
+	if rest, ok := strings.CutPrefix(s, "["); ok {
+		s, _, _ = strings.Cut(rest, "]")
+	}
+	return strings.TrimPrefix(s, "v")
+}
+
+// checkRelease 校验 tag 与仓库里三处版本声明一致，并返回配套 Runtime 版本。
+//
+// 版本在提交时就写死在仓库里，CI 不改写任何文件：tag 只是给这次提交命名。
+func checkRelease(tag string) (releaseInfo, error) {
+	var info releaseInfo
+	if !appTagPattern.MatchString(tag) {
+		return info, fmt.Errorf("invalid App version tag")
+	}
+	version := strings.TrimPrefix(tag, "v")
+	c, err := readConfig("mygo.json")
+	if err != nil {
+		return info, err
+	}
+	if c.Version != version {
+		return info, fmt.Errorf("mygo.json is version %q, not %q", c.Version, version)
+	}
+	if info, err = readReleaseInfo(releaseInfoName); err != nil {
+		return info, err
+	}
+	if info.Version != version {
+		return info, fmt.Errorf("%s is for version %q, not %q", releaseInfoName, info.Version, version)
+	}
+	changelog, err := os.ReadFile(changelogName)
+	if err != nil {
+		return info, err
+	}
+	if _, err := changelogNotes(string(changelog), version); err != nil {
+		return info, err
+	}
+	return info, nil
+}
+
+// writeMetadata 为发布工作流输出配套 Runtime 版本与是否预发布。
+func writeMetadata(tag string) error {
+	info, err := checkRelease(tag)
 	if err != nil {
 		return err
 	}
@@ -75,10 +135,27 @@ func writeMetadata(tag string) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "runtime_version=%s\nprerelease=%t\nnotes_base64=%s\n", pin, strings.Contains(tag, "-"), base64.StdEncoding.EncodeToString([]byte(notes)))
+	_, err = fmt.Fprintf(out, "runtime_version=%s\nprerelease=%t\n", info.RuntimeVersion, strings.Contains(tag, "-"))
 	closeErr := out.Close()
 	if err != nil {
 		return err
 	}
 	return closeErr
+}
+
+// printNotes 把 tag 对应版本的更新说明写到标准输出，供 Release 正文使用。
+func printNotes(tag string) error {
+	if _, err := checkRelease(tag); err != nil {
+		return err
+	}
+	changelog, err := os.ReadFile(changelogName)
+	if err != nil {
+		return err
+	}
+	notes, err := changelogNotes(string(changelog), tag)
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.WriteString(notes)
+	return err
 }

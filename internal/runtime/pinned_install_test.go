@@ -51,7 +51,7 @@ func TestPinnedInstallNeverOverwrites(t *testing.T) {
 	if err := os.WriteFile(target, []byte("user file"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewInstaller().Install(context.Background()); err == nil {
+	if err := testInstaller().Install(context.Background()); err == nil {
 		t.Fatal("overwrote existing target")
 	}
 	b, _ := os.ReadFile(target)
@@ -122,7 +122,7 @@ func fakePinnedUpdate(t *testing.T, version string, corruptChecksum bool) (*Inst
 	if err := os.WriteFile(target, []byte("old binary"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	installer := NewInstaller()
+	installer := testInstaller()
 	installer.readVersion = func(_ context.Context, path string) (string, error) {
 		if path != target {
 			t.Fatalf("unexpected version probe: %q", path)
@@ -274,7 +274,7 @@ func TestPinnedRecheckConcurrentInstall(t *testing.T) {
 	server := fakeRelease(t, []byte("new"), false)
 	withFakeRelease(t, server)
 	target := managedBinaryPath()
-	installer := NewInstaller()
+	installer := testInstaller()
 	installer.OnProgress = func(p InstallProgress) {
 		if p.Phase == InstallUnpack {
 			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
@@ -311,7 +311,7 @@ func TestPinnedRecheckUserRuntime(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	server := fakeRelease(t, []byte("new"), false)
 	withFakeRelease(t, server)
-	installer := NewInstaller()
+	installer := testInstaller()
 	installer.OnProgress = func(p InstallProgress) {
 		if p.Phase == InstallUnpack {
 			wellKnownPaths = func() []string { return []string{filepath.Join(home, "user-suna")} }

@@ -10,7 +10,6 @@ import (
 
 	"github.com/alanchenchen/suna-app/internal/app"
 	"github.com/alanchenchen/suna-app/internal/fakeruntime"
-	"github.com/alanchenchen/suna-app/internal/runtime"
 	"github.com/alanchenchen/suna-app/locales"
 	myui "github.com/egoist/mygo/ui"
 )
@@ -32,9 +31,9 @@ func TestStatusInstallLifecycle(t *testing.T) {
 	secondStarted, secondRelease := make(chan struct{}), make(chan struct{})
 	reconnecting, reconnectRelease := make(chan struct{}), make(chan struct{})
 	var attempts, reconnects atomic.Int32
-	var oldProgress func(runtime.InstallProgress)
+	var oldProgress func(app.InstallProgress)
 	var firstCtx context.Context
-	s.installBackend = func(ctx context.Context, progress func(runtime.InstallProgress)) error {
+	s.installBackend = func(ctx context.Context, progress func(app.InstallProgress)) error {
 		n := attempts.Add(1)
 		if n == 1 {
 			firstCtx, oldProgress = ctx, progress
@@ -42,14 +41,14 @@ func TestStatusInstallLifecycle(t *testing.T) {
 			if !ok || time.Until(deadline) < 9*time.Minute {
 				t.Error("installer inherited a short request deadline")
 			}
-			progress(runtime.InstallProgress{Phase: runtime.InstallDownload, Downloaded: 5, Total: 10})
+			progress(app.InstallProgress{Phase: app.InstallDownload, Downloaded: 5, Total: 10})
 			close(started)
 			<-release
 			return errors.New("fake download failed")
 		}
 		close(secondStarted)
 		<-secondRelease
-		progress(runtime.InstallProgress{Phase: runtime.InstallDone})
+		progress(app.InstallProgress{Phase: app.InstallDone})
 		return nil
 	}
 	s.retryBackend = func() { reconnects.Add(1); close(reconnecting); <-reconnectRelease }
@@ -64,7 +63,7 @@ func TestStatusInstallLifecycle(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < 100; i++ {
-			oldProgress(runtime.InstallProgress{Phase: runtime.InstallDownload, Downloaded: 5, Total: 10})
+			oldProgress(app.InstallProgress{Phase: app.InstallDownload, Downloaded: 5, Total: 10})
 		}
 	}()
 	for i := 0; i < 30; i++ {
@@ -79,7 +78,7 @@ func TestStatusInstallLifecycle(t *testing.T) {
 		t.Fatal("duplicate install or prematurely cancelled context")
 	}
 	close(release)
-	waitStatus(t, s, changed, func(active bool, _ runtime.InstallProgress, err string) bool {
+	waitStatus(t, s, changed, func(active bool, _ app.InstallProgress, err string) bool {
 		return !active && err == "fake download failed"
 	})
 	select {
@@ -95,16 +94,16 @@ func TestStatusInstallLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUpdateSignal(t, secondStarted)
-	oldProgress(runtime.InstallProgress{Phase: runtime.InstallDownload, Downloaded: 9, Total: 10})
+	oldProgress(app.InstallProgress{Phase: app.InstallDownload, Downloaded: 9, Total: 10})
 	active, p, errText := s.installState()
-	if !active || p != (runtime.InstallProgress{}) || errText != "" {
+	if !active || p != (app.InstallProgress{}) || errText != "" {
 		t.Fatalf("retry did not reset progress: %v %+v %q", active, p, errText)
 	}
 	close(secondRelease)
 	waitUpdateSignal(t, reconnecting)
-	oldProgress(runtime.InstallProgress{Phase: runtime.InstallDownload, Downloaded: 9, Total: 10})
+	oldProgress(app.InstallProgress{Phase: app.InstallDownload, Downloaded: 9, Total: 10})
 	active, p, errText = s.installState()
-	if !active || p.Phase != runtime.InstallDone || errText != "" || attempts.Load() != 2 || reconnects.Load() != 1 {
+	if !active || p.Phase != app.InstallDone || errText != "" || attempts.Load() != 2 || reconnects.Load() != 1 {
 		t.Fatalf("incorrect success/reconnect state: %v %+v %q", active, p, errText)
 	}
 	s.install()
@@ -112,10 +111,10 @@ func TestStatusInstallLifecycle(t *testing.T) {
 		t.Fatal("install restarted during reconnect")
 	}
 	close(reconnectRelease)
-	waitStatus(t, s, changed, func(active bool, _ runtime.InstallProgress, _ string) bool { return !active })
+	waitStatus(t, s, changed, func(active bool, _ app.InstallProgress, _ string) bool { return !active })
 }
 
-func waitStatus(t *testing.T, s *StatusScreen, changed <-chan struct{}, want func(bool, runtime.InstallProgress, string) bool) {
+func waitStatus(t *testing.T, s *StatusScreen, changed <-chan struct{}, want func(bool, app.InstallProgress, string) bool) {
 	t.Helper()
 	timer := time.NewTimer(3 * time.Second)
 	defer timer.Stop()
@@ -138,8 +137,8 @@ func TestStatusInstallReconnectsFakeRuntime(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close() })
 	a.SetEndpointForTest(server.Endpoint())
 	s := NewStatusScreen(a)
-	s.installBackend = func(ctx context.Context, progress func(runtime.InstallProgress)) error {
-		progress(runtime.InstallProgress{Phase: runtime.InstallDone})
+	s.installBackend = func(ctx context.Context, progress func(app.InstallProgress)) error {
+		progress(app.InstallProgress{Phase: app.InstallDone})
 		return nil
 	}
 	changed := make(chan struct{}, 64)
@@ -150,7 +149,7 @@ func TestStatusInstallReconnectsFakeRuntime(t *testing.T) {
 		}
 	})
 	s.install()
-	waitStatus(t, s, changed, func(active bool, _ runtime.InstallProgress, _ string) bool { return !active })
+	waitStatus(t, s, changed, func(active bool, _ app.InstallProgress, _ string) bool { return !active })
 	if a.Status() != app.StatusReady {
 		t.Fatalf("fake runtime not connected: %s", a.Status())
 	}
@@ -159,11 +158,11 @@ func TestStatusInstallReconnectsFakeRuntime(t *testing.T) {
 func TestStatusProgressClampsAndResets(t *testing.T) {
 	s := &StatusScreen{}
 	for _, tc := range []struct {
-		p    runtime.InstallProgress
+		p    app.InstallProgress
 		want string
 	}{
-		{runtime.InstallProgress{Phase: runtime.InstallDownload, Downloaded: -1, Total: 10}, "0%"},
-		{runtime.InstallProgress{Phase: runtime.InstallDownload, Downloaded: 20, Total: 10}, "100%"},
+		{app.InstallProgress{Phase: app.InstallDownload, Downloaded: -1, Total: 10}, "0%"},
+		{app.InstallProgress{Phase: app.InstallDownload, Downloaded: 20, Total: 10}, "100%"},
 	} {
 		tester := myui.NewTester(func(c *myui.Context) { s.installProgress(c, LightTheme(), tc.p) }, 720, 500)
 		if !tester.HasText(tc.want) {

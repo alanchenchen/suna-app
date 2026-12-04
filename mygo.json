@@ -11,7 +11,8 @@
   },
   "updates": {
     "publicKey": "TY11AjYHt2x6JPN8h8JqMRVL8qOmQOwk4w/eqLNp7sc=",
-    "github": "alanchenchen/suna-app"
+    "github": "alanchenchen/suna-app",
+    "changelog": "CHANGELOG.md"
   },
   "i18n": {
     "dir": "locales",

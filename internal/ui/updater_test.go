@@ -31,14 +31,14 @@ func TestUpdaterScreenLifecycle(t *testing.T) {
 	relaunches := make(chan []string, 2)
 	offer := &mygo.Update{Version: "2.0.0", Notes: "notes"}
 	u := &Updater{backend: updateBackend{
-		check: func(ctx context.Context) (*mygo.Update, string, error) {
+		check: func(ctx context.Context) (*mygo.Update, error) {
 			checks.Add(1)
 			close(checkStarted)
 			select {
 			case <-ctx.Done():
-				return nil, "", ctx.Err()
+				return nil, ctx.Err()
 			case <-checkRelease:
-				return offer, "v8.0.0", ctx.Err()
+				return offer, ctx.Err()
 			}
 		},
 		install: func(ctx context.Context, got *mygo.Update, progress func(int64, int64)) error {
@@ -79,8 +79,8 @@ func TestUpdaterScreenLifecycle(t *testing.T) {
 	}
 	close(checkRelease)
 	waitForUpdateState(t, u, changed, UpdateAvailable)
-	if u.Version() != "2.0.0" || u.snapshot().runtimeHint != "v8.0.0" || checks.Load() != 1 {
-		t.Fatal("incorrect offer, missing hint, or duplicate check")
+	if u.Version() != "2.0.0" || checks.Load() != 1 {
+		t.Fatal("incorrect offer or duplicate check")
 	}
 
 	s.installUpdate()
@@ -171,7 +171,7 @@ func waitForUpdateState(t *testing.T, u *Updater, changed <-chan struct{}, want 
 
 func TestUpdaterSilentChecksAndConcurrentReads(t *testing.T) {
 	for _, err := range []error{nil, mygo.ErrUpdatesDisabled, errors.New("offline")} {
-		u := &Updater{backend: updateBackend{check: func(context.Context) (*mygo.Update, string, error) { return nil, "", err }}}
+		u := &Updater{backend: updateBackend{check: func(context.Context) (*mygo.Update, error) { return nil, err }}}
 		var wg sync.WaitGroup
 		for i := 0; i < 8; i++ {
 			wg.Go(func() {

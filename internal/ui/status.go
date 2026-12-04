@@ -2,12 +2,10 @@ package ui
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/app"
-	"github.com/alanchenchen/suna-app/internal/runtime"
 	"github.com/alanchenchen/suna-app/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -24,13 +22,13 @@ type StatusScreen struct {
 	// installRun makes late progress from an earlier attempt harmless.
 	installRun uint64
 	// Optional per-screen backends make the asynchronous lifecycle testable.
-	installBackend func(context.Context, func(runtime.InstallProgress)) error
+	installBackend func(context.Context, func(app.InstallProgress)) error
 	retryBackend   func()
 
 	// installing 表示正在下载安装 Runtime。
 	installing bool
 	// progress 是安装进度。
-	progress runtime.InstallProgress
+	progress app.InstallProgress
 	// installErr 是安装失败原因。
 	installErr string
 	// 更新托管组件与首次安装共用状态页，但生命周期分别记录。
@@ -105,17 +103,17 @@ func (s *StatusScreen) notInstalled(c *ui.Context, theme Theme) {
 }
 
 // installProgress 绘制下载进度。
-func (s *StatusScreen) installProgress(c *ui.Context, theme Theme, progress runtime.InstallProgress) {
+func (s *StatusScreen) installProgress(c *ui.Context, theme Theme, progress app.InstallProgress) {
 	label := installPhaseLabel(progress)
 	ui.Text(c, label).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
 
-	if progress.Phase == runtime.InstallDownload && progress.Total > 0 {
+	if progress.Phase == app.InstallDownload && progress.Total > 0 {
 		fraction := max(0, min(1, float32(progress.Downloaded)/float32(progress.Total)))
 		ui.Box(c).Width(280).Height(4).Radius(2).
 			Background(nrgba(theme.Border))
 		ui.Box(c).Width(280 * fraction).Height(4).Radius(2).
 			Background(nrgba(theme.Accent))
-		ui.Text(c, fmt.Sprintf("%.0f%%", fraction*100)).
+		ui.Text(c, formatPercent(c.Locale(), float64(fraction))).
 			FontSize(12).TextColor(nrgba(theme.TextMuted))
 	}
 }
@@ -156,7 +154,7 @@ func (s *StatusScreen) failed(c *ui.Context, theme Theme, failure *app.Failure) 
 }
 
 // installState returns one consistent render snapshot.
-func (s *StatusScreen) installState() (bool, runtime.InstallProgress, string) {
+func (s *StatusScreen) installState() (bool, app.InstallProgress, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.installing, s.progress, s.installErr
@@ -171,7 +169,7 @@ func (s *StatusScreen) install() {
 	}
 	s.installing = true
 	s.installErr = ""
-	s.progress = runtime.InstallProgress{}
+	s.progress = app.InstallProgress{}
 	s.installRun++
 	run := s.installRun
 	s.mu.Unlock()
@@ -182,13 +180,11 @@ func (s *StatusScreen) install() {
 		defer cancel()
 		backend := s.installBackend
 		if backend == nil {
-			backend = func(ctx context.Context, progress func(runtime.InstallProgress)) error {
-				installer := runtime.NewInstaller()
-				installer.OnProgress = progress
-				return installer.Install(ctx)
+			backend = func(ctx context.Context, progress func(app.InstallProgress)) error {
+				return s.app.InstallRuntime(ctx, progress)
 			}
 		}
-		err := backend(ctx, func(p runtime.InstallProgress) {
+		err := backend(ctx, func(p app.InstallProgress) {
 			s.mu.Lock()
 			active := s.installing && s.installRun == run
 			if active {
@@ -236,17 +232,17 @@ func (s *StatusScreen) connect() {
 }
 
 // installPhaseLabel 把安装阶段翻译成用户能懂的动作。
-func installPhaseLabel(p runtime.InstallProgress) string {
+func installPhaseLabel(p app.InstallProgress) string {
 	switch p.Phase {
-	case runtime.InstallDetecting:
+	case app.InstallDetecting:
 		return locales.InstallDetecting()
-	case runtime.InstallDownload:
+	case app.InstallDownload:
 		return locales.InstallDownloading()
-	case runtime.InstallVerify:
+	case app.InstallVerify:
 		return locales.InstallVerifying()
-	case runtime.InstallUnpack:
+	case app.InstallUnpack:
 		return locales.InstallUnpacking()
-	case runtime.InstallDone:
+	case app.InstallDone:
 		return locales.InstallDone()
 	}
 	return locales.InstallPreparing()
