@@ -132,7 +132,8 @@ func Launch(ctx context.Context, binary string) (ServeResult, error) {
 	command.Dir = neutralDir()
 	// 清除 SUNA_RUN_DAEMON：它只用于 Runtime 自己的子进程，泄漏会让
 	// `suna serve` 在前台运行且不输出 JSON。
-	command.Env = withoutDaemonMode(os.Environ())
+	// 同时补全 GUI 启动时缺失的 PATH：daemon 用它启动 MCP 与 exec 工具。
+	command.Env = withDaemonPath(withoutDaemonMode(os.Environ()))
 
 	output, err := readServeOutput(ctx, command)
 	if err != nil {
@@ -169,6 +170,34 @@ func withoutDaemonMode(env []string) []string {
 			continue
 		}
 		out = append(out, entry)
+	}
+	return out
+}
+
+// withDaemonPath 把补全后的 PATH 写回环境变量列表，其余条目原样保留。
+func withDaemonPath(env []string) []string {
+	current := ""
+	for _, entry := range env {
+		if value, ok := strings.CutPrefix(entry, "PATH="); ok {
+			current = value
+			break
+		}
+	}
+	complete := daemonPath(current)
+	out := make([]string, 0, len(env)+1)
+	replaced := false
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "PATH=") {
+			if !replaced {
+				out = append(out, "PATH="+complete)
+				replaced = true
+			}
+			continue
+		}
+		out = append(out, entry)
+	}
+	if !replaced {
+		out = append(out, "PATH="+complete)
 	}
 	return out
 }
