@@ -54,7 +54,8 @@ func TestChatLayoutFollowsSessionAndKeepsProgressInFlow(t *testing.T) {
 	if progress.X < sidebarWidth {
 		t.Fatal("chat content escaped the sidebar")
 	}
-	folder := decisionAccess(t, tt, ui.RoleGroup, msg.CwdLabel())
+	// 工作目录现在是可点开的菜单按钮，不再是纯展示分组。
+	folder := decisionAccess(t, tt, ui.RoleMenuButton, msg.CwdLabel())
 	if folder.Bounds.Y+folder.Bounds.H > 60 || !tt.HasText("second-folder") {
 		t.Fatalf("working folder not in the title bar: %+v", folder)
 	}

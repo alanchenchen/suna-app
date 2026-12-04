@@ -54,18 +54,7 @@ func toolOperation(locale string, tool *timeline.Entry) string {
 		}
 		return msg.ProcessWriteFile()
 	case "filesystem":
-		switch filesystemAction(tool) {
-		case "stat":
-			return msg.ProcessInspectPath()
-		case "mkdir":
-			return msg.ProcessCreateFolder()
-		case "move":
-			return msg.ProcessMovePath()
-		case "copy":
-			return msg.ProcessCopyPath()
-		case "remove":
-			return msg.ProcessRemovePath()
-		}
+		return filesystemOperation(msg, tool)
 	case "http":
 		// HTTP 默认 GET；方法为稳定枚举，不回显 URL 或 headers/body。
 		method, valid := p["method"].(string)
@@ -84,6 +73,55 @@ func toolOperation(locale string, tool *timeline.Entry) string {
 		return humanMCPName(name) + " (" + humanMCPName(server) + ")"
 	}
 	return toolCategory(tool.Tool).label(locale)
+}
+
+// filesystemOperation 按 Runtime 报告的目标类型区分文件与目录。
+//
+// 删除一个文件、删除空目录、递归删除整个目录是不同量级的操作，
+// 不能都叫「删除路径」。没有 entry_kind 时退回原本文案，不猜。
+func filesystemOperation(msg locales.Messages, tool *timeline.Entry) string {
+	action := filesystemAction(tool)
+	kind, recursive := tool.ToolFeedback.EntryKind, tool.ToolFeedback.Recursive
+	switch action {
+	case "stat":
+		return msg.ProcessInspectPath()
+	case "mkdir":
+		return msg.ProcessCreateFolder()
+	case "move":
+		if kind == "dir" {
+			return msg.ProcessMoveFolder()
+		}
+		if kind == "file" {
+			return msg.ProcessMoveFile()
+		}
+		return msg.ProcessMovePath()
+	case "copy":
+		if kind == "dir" && recursive {
+			return msg.ProcessCopyFolderRecursive()
+		}
+		if kind == "dir" {
+			return msg.ProcessCopyFolder()
+		}
+		if kind == "file" {
+			return msg.ProcessCopyFile()
+		}
+		return msg.ProcessCopyPath()
+	case "remove":
+		if kind == "missing" {
+			return msg.ProcessRemoveMissing()
+		}
+		if kind == "dir" && recursive {
+			return msg.ProcessRemoveFolderRecursive()
+		}
+		if kind == "dir" {
+			return msg.ProcessRemoveFolder()
+		}
+		if kind == "file" {
+			return msg.ProcessRemoveFile()
+		}
+		return msg.ProcessRemovePath()
+	}
+	return msg.ProcessOther()
 }
 
 // execOperation 区分同一个 exec 工具的不同动作，避免把轮询或停止算成执行命令。

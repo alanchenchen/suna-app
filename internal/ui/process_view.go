@@ -65,6 +65,13 @@ func (v *TimelineView) processRow(c *ui.Context, theme Theme, id string, categor
 }
 
 func processHeadingRow(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func()) ui.Element {
+	return processHeadingRowWithIcon(c, theme, category, heading, ink, expanded, toggle, true)
+}
+
+// processHeadingRowWithIcon 的 showIcon 为 false 时不画图标。
+//
+// 展开的分组里，父行已经表明了类别，子行再画一遍图标只会重复。
+func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func(), showIcon bool) ui.Element {
 	var row ui.Element
 	if toggle == nil {
 		row = ui.Row(c)
@@ -75,7 +82,12 @@ func processHeadingRow(c *ui.Context, theme Theme, category processCategory, hea
 		}
 	}
 	row.AlignSelf(ui.Start).MaxWidthPercent(100).Justify(ui.Start).AlignItems(ui.Center).Gap(7).Padding(2, 4, 2, 0).Children(func() {
-		processIcon(c, category, ink)
+		if showIcon {
+			processIcon(c, category, ink)
+		} else {
+			// 不画图标时留出同宽空位，让分组内的文字对齐。
+			ui.Box(c).Role(ui.RoleNone).Size(15, 15).Shrink(0)
+		}
 		processHeadingText(c, heading.title, metaFontSize, theme.TextMuted).Shrink(3)
 		for _, tag := range heading.delta {
 			tint := theme.Success
@@ -189,9 +201,11 @@ func (v *TimelineView) toolRow(c *ui.Context, theme Theme, row Row) {
 	status := groupStatus(tools)
 	if len(tools) == 1 {
 		heading := toolHeading(c, first)
-		feedback := toolFeedbackLines(msg, first)
 		var details func()
-		if len(feedback) > 0 {
+		// exec 展开看完整命令；其他工具只在有计数时展开。
+		if command := singleToolCommand(first); command != "" {
+			details = func() { showToolCommand(c, theme, command) }
+		} else if feedback := toolFeedbackLines(msg, first); len(feedback) > 0 {
 			details = func() { showToolFeedback(c, theme, feedback) }
 		}
 		v.processRow(c, theme, first.ID, category, heading, statusColor(theme, status), details)
@@ -245,12 +259,52 @@ func toolHeading(c *ui.Context, tool *timeline.Entry) processHeading {
 	if target := toolTarget(tool); target != "" {
 		title += " · " + target
 	}
+	// 搜索匹配数与 HTTP 状态码是结果本身，放主行；展开看不到更多。
+	for _, badge := range toolResultBadges(msg, tool) {
+		title += " · " + badge
+	}
 	return processHeading{title: title, state: processStatus(msg, tool.ToolStatus), elapsed: toolElapsed(c, msg, tool), delta: fileDeltaTags(tool)}
+}
+
+// formatBytes 把字节数缩成 12B / 4.2KB / 1.1MB。
+func formatBytes(n int64) string {
+	switch {
+	case n < 1024:
+		return strconv.FormatInt(n, 10) + "B"
+	case n < 1024*1024:
+		return strconv.FormatFloat(float64(n)/1024, 'f', 1, 64) + "KB"
+	default:
+		return strconv.FormatFloat(float64(n)/(1024*1024), 'f', 1, 64) + "MB"
+	}
+}
+
+// toolResultBadges 返回主行上的结果摘要：搜索匹配数、HTTP 状态与大小。
+func toolResultBadges(msg locales.Messages, tool *timeline.Entry) []string {
+	var badges []string
+	if n := tool.ToolFeedback.MatchedFiles; n != nil {
+		badges = append(badges, msg.ProcessSearchMatchedFiles(strconv.FormatInt(*n, 10)))
+	}
+	if status := tool.ToolFeedback.HTTPStatus; status > 0 {
+		badges = append(badges, strconv.Itoa(status))
+	}
+	if n := tool.ToolFeedback.BodyBytes; n != nil {
+		badges = append(badges, formatBytes(*n))
+	}
+	return badges
 }
 
 func toolDetail(c *ui.Context, theme Theme, tool *timeline.Entry) {
 	ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
-		processHeadingRow(c, theme, toolCategory(tool.Tool), toolHeading(c, tool), statusColor(theme, tool.ToolStatus), false, nil)
+		// 分组标题已经表明了类别，子行不重复图标。
+		processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), toolHeading(c, tool), statusColor(theme, tool.ToolStatus), false, nil, false)
+		// 分组展开本身就是「要看细节」，子行不再套一层展开：
+		// 命令直接展示（限高内滚），其他反馈直接列出。
+		if command := singleToolCommand(tool); command != "" {
+			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
+				showToolCommand(c, theme, command)
+			})
+			return
+		}
 		if feedback := toolFeedbackLines(locales.In(c.Locale()), tool); len(feedback) > 0 {
 			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
 				showToolFeedback(c, theme, feedback)
@@ -265,31 +319,28 @@ func fileDeltaTags(tool *timeline.Entry) []string {
 		return tags
 	}
 	// nil 是未知，不从内容、替换次数或另一项计数补出零值。
-	if n := tool.ToolFeedback.AddedLines; n != nil {
+	// 已知的 0 也不展示：`+0 −3` 不如 `−3` 清楚，两个都是 0 时标题已经说明了操作。
+	if n := tool.ToolFeedback.AddedLines; n != nil && *n > 0 {
 		tags = append(tags, "+"+strconv.FormatInt(*n, 10))
 	}
-	if n := tool.ToolFeedback.RemovedLines; n != nil {
+	if n := tool.ToolFeedback.RemovedLines; n != nil && *n > 0 {
 		tags = append(tags, "−"+strconv.FormatInt(*n, 10))
 	}
 	return tags
 }
 
+// toolFeedbackLines 只返回主行放不下的补充信息。
+//
+// 搜索匹配数与 HTTP 状态已经在主行，这里不再重复；
+// 「已截断」对用户没有行动价值，也不再展示。
 func toolFeedbackLines(msg locales.Messages, tool *timeline.Entry) []string {
 	feedback := tool.ToolFeedback
 	var lines []string
 	if feedback.JobID != "" {
 		lines = append(lines, msg.ProcessJobID(feedback.JobID))
 	}
-	addCount := func(label func(string) string, count *int64) {
-		if count != nil {
-			lines = append(lines, label(strconv.FormatInt(*count, 10)))
-		}
-	}
-	addCount(msg.ProcessSearchMatchedFiles, feedback.MatchedFiles)
-	addCount(msg.ProcessFilesystemEntries, feedback.Entries)
-	// 工具行不显示输出正文，无需提示正文被截断。搜索结果不完整会影响匹配数的解读，单独保留提示。
-	if feedback.Partial {
-		lines = append(lines, msg.ToolTruncated())
+	if feedback.Entries != nil {
+		lines = append(lines, msg.ProcessFilesystemEntries(strconv.FormatInt(*feedback.Entries, 10)))
 	}
 	return lines
 }
@@ -298,6 +349,30 @@ func showToolFeedback(c *ui.Context, theme Theme, lines []string) {
 	for _, line := range lines {
 		processDetailText(c, theme, line)
 	}
+}
+
+// singleToolCommand 返回需要展开查看的完整命令。
+//
+// 只对前台 exec 有意义：后台与轮询的主行已经说清了动作，
+// 展开一堆参数只会淹没结果。
+func singleToolCommand(tool *timeline.Entry) string {
+	if tool.Tool != "exec" || execOperation(tool) != "run" {
+		return ""
+	}
+	command, _ := tool.ToolParams["command"].(string)
+	if strings.TrimSpace(command) == "" {
+		return ""
+	}
+	return command
+}
+
+// showToolCommand 展示完整命令：monospace、自动换行、限高内滚。
+//
+// 不截断命令本身：用户展开就是要看真实内容。与 Guard 卡同一做法。
+func showToolCommand(c *ui.Context, theme Theme, command string) {
+	ui.Scroll(c).FillWidth().MaxHeight(120).Focusable().Label(locales.ProcessRunCommand()).Children(func() {
+		ui.Text(c, command).FillWidth().Font("monospace").FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+	})
 }
 
 func groupStatus(tools []*timeline.Entry) timeline.ToolStatus {

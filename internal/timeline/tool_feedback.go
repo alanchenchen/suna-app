@@ -15,7 +15,14 @@ type ToolFeedback struct {
 	ExecDurationMs               *int64
 	MatchedFiles, Entries        *int64
 	AddedLines, RemovedLines     *int64
-	Partial                      bool
+	// EntryKind 是 fs_change 的目标类型：file / dir / missing。
+	// 只在成功结果里有；失败时为空，不猜。
+	EntryKind string
+	// Recursive 与 Overwritten 只来自 Runtime 的显式字段。
+	Recursive, Overwritten bool
+	// HTTPStatus 与 BodyBytes 是 http 响应的结果摘要。
+	HTTPStatus int
+	BodyBytes  *int64
 }
 
 func projectToolFeedback(p protocol.ToolEndParams) ToolFeedback {
@@ -47,7 +54,13 @@ func projectToolFeedback(p protocol.ToolEndParams) ToolFeedback {
 	case "search":
 		if kind == "search_result" && !p.Error {
 			out.MatchedFiles = observedCount(m["files_matched"])
-			out.Partial, _ = m["truncated"].(bool)
+		}
+	case "http":
+		if kind == "http_response" {
+			if status, ok := m["status"].(float64); ok && status >= 100 && status <= 599 {
+				out.HTTPStatus = int(status)
+			}
+			out.BodyBytes = observedCount(m["body_bytes"])
 		}
 	case "filesystem":
 		if !p.Error {
@@ -62,6 +75,13 @@ func projectToolFeedback(p protocol.ToolEndParams) ToolFeedback {
 					if action == "copy" || action == "remove" {
 						out.Entries = observedCount(m["entries"])
 					}
+					// 文件与目录、是否递归是不同量级的操作，不能合并成一个「删除路径」。
+					switch entryKind, _ := m["entry_kind"].(string); entryKind {
+					case "file", "dir", "missing":
+						out.EntryKind = entryKind
+					}
+					out.Recursive, _ = m["recursive"].(bool)
+					out.Overwritten, _ = m["overwritten"].(bool)
 				}
 			}
 		}

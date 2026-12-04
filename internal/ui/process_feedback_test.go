@@ -53,8 +53,8 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 			`{"id":"tool","tool":"exec","result":"Exec started background job ` + job + `. private data","metadata":{"kind":"exec","action":"run","job_id":"private data"}}`, msg.ProcessBackgroundCommand(), nil, nil},
 		{"search counts", `{"id":"tool","tool":"search","params":{"path":"/home/docs","pattern":"private data","limit":30}}`,
 			`{"id":"tool","tool":"search","result":"Found 28 matches in 99 files. private data","metadata":{"kind":"search_result","files_matched":3,"matches":28,"truncated":true}}`,
-			msg.ProcessSearch(), []string{"docs"}, []string{"Matching files: 3", msg.ToolTruncated()}},
-		{"zero count", `{"id":"tool","tool":"search","params":{"path":"."}}`, `{"id":"tool","tool":"search","metadata":{"kind":"search_result","files_matched":0}}`, msg.ProcessSearch(), nil, []string{"Matching files: 0"}},
+			msg.ProcessSearch(), []string{"docs", msg.ProcessSearchMatchedFiles("3")}, nil},
+		{"zero count", `{"id":"tool","tool":"search","params":{"path":"."}}`, `{"id":"tool","tool":"search","metadata":{"kind":"search_result","files_matched":0}}`, msg.ProcessSearch(), []string{msg.ProcessSearchMatchedFiles("0")}, nil},
 		{"bad count", `{"id":"tool","tool":"search"}`, `{"id":"tool","tool":"search","result":"Found 28 matches in 12 files. private data","metadata":{"kind":"search_result","files_matched":2.5}}`, msg.ProcessSearch(), nil, nil},
 		{"list folder", `{"id":"tool","tool":"listdir","params":{"path":"/home/docs","limit":30}}`,
 			`{"id":"tool","tool":"listdir","result":"Found 28 files. private data","result_bytes":90,"metadata":{"kind":"search_result","files_matched":28}}`, msg.ProcessListFolder(), []string{"docs"}, nil},
@@ -65,7 +65,7 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 		{"file edit keeps only useful metadata", `{"id":"tool","tool":"editfile","params":{"path":"/home/notes.txt","edits":[{"old_string":"private data","new_string":"private data"}]}}`,
 			`{"id":"tool","tool":"editfile","result":"private data","result_truncated":true,"metadata":{"kind":"file_change","operation":"updated","replacements":2,"added_lines":3,"removed_lines":4}}`, msg.ProcessEditFile(), []string{"notes.txt", "+3", "−4"}, nil},
 		{"partial file delta", `{"id":"tool","tool":"writefile","params":{"path":"notes.txt","content":"private data"}}`,
-			`{"id":"tool","tool":"writefile","metadata":{"kind":"file_change","added_lines":0,"removed_lines":-1}}`, msg.ProcessWriteFile(), []string{"notes.txt", "+0"}, nil},
+			`{"id":"tool","tool":"writefile","metadata":{"kind":"file_change","added_lines":0,"removed_lines":-1}}`, msg.ProcessWriteFile(), []string{"notes.txt"}, nil},
 		{"failed edit", `{"id":"tool","tool":"editfile","params":{"path":"notes.txt"}}`,
 			`{"id":"tool","tool":"editfile","error":true,"metadata":{"kind":"file_change","added_lines":1}}`, msg.ProcessEditFile(), []string{"notes.txt"}, nil},
 		{"write creates file", `{"id":"tool","tool":"writefile","params":{"path":"/home/notes.txt","content":"private data","mode":"append"}}`,
@@ -91,7 +91,7 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 				tags = tc.heading[1:]
 			}
 			state := processStatus(msg, row.Tools[0].ToolStatus)
-			label := (processHeading{title: title, delta: tags, state: state}).label()
+			// 主行把结果摘要拼进 title，所以按前缀比对。
 			if !tt.HasText(title) {
 				t.Errorf("missing heading %q in %q", title, tt.Texts())
 			}
@@ -101,7 +101,7 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 				}
 			}
 			if len(tc.details) > 0 {
-				if err := tt.Click(label); err != nil {
+				if err := tt.Click(title); err != nil {
 					t.Fatal(err)
 				}
 			} else {
@@ -118,7 +118,8 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 				}
 			}
 			for _, text := range texts {
-				if !slices.Contains(tc.details, text) && !slices.Contains(tags, text) && text != label && text != title && text != state {
+				if !slices.Contains(tc.details, text) && !slices.Contains(tags, text) &&
+					!strings.HasPrefix(text, title) && text != title && text != state {
 					t.Errorf("unexpected visible detail %q", text)
 				}
 			}

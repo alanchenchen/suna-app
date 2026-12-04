@@ -58,8 +58,9 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 		t.Fatal("public skill event did not arrive through App to the existing timeline row")
 	}
 	msg := locales.In("en")
+	// 单条前台 exec 现在可展开看完整命令，所以多一个 disclosure。
 	wantOrder := []string{msg.ProcessReasoningDone(), msg.ToolSteps("2", msg.ProcessCommands()),
-		msg.ProcessSubtask() + " · " + msg.ActionDone()}
+		msg.ProcessRunCommand() + " · " + msg.ActionDone(), msg.ProcessSubtask() + " · " + msg.ActionDone()}
 	tester.Frame()
 	tester.Advance(time.Second)
 	var disclosures []ui.AccessInfo
@@ -79,7 +80,9 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	}
 	reply := decisionAccess(t, tester, ui.RoleText, "An intervening reply")
 	final := decisionAccess(t, tester, ui.RoleText, "The final reply")
-	if reply.Bounds.Y <= disclosures[2].Bounds.Y || final.Bounds.Y <= reply.Bounds.Y {
+	// 最后一个 disclosure 是子任务；回复必须排在它后面。
+	last := disclosures[len(disclosures)-1]
+	if reply.Bounds.Y <= last.Bounds.Y || final.Bounds.Y <= reply.Bounds.Y {
 		t.Fatalf("replies must follow the anchored subtask in order: %+v, %+v", reply, final)
 	}
 	if tester.HasText("Thinking details") || tester.HasText(msg.ProcessCheckJob()) || tester.HasText(task) || tester.HasText("example-provider/model") {
@@ -88,8 +91,9 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	for _, text := range []string{msg.ProcessSkillNamed("notes"), msg.ProcessSkillLoaded(), msg.ProcessReadFile() + " · a-notes.txt"} {
 		decisionAccess(t, tester, ui.RoleText, text)
 	}
-	for _, index := range []int{1, 2} {
-		d := disclosures[index]
+	// 展开命令分组和子任务；单条 exec 的完整命令默认收起，不在这里展开。
+	for _, want := range []string{msg.ToolSteps("2", msg.ProcessCommands()), msg.ProcessSubtask() + " · " + msg.ActionDone()} {
+		d := decisionAccess(t, tester, ui.RoleDisclosure, want)
 		if err := tester.Click(d.Name); err != nil {
 			t.Fatal(err)
 		}
@@ -108,8 +112,10 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	assertHidden := func() {
 		t.Helper()
 		allText := strings.Join(tester.Texts(), "\n")
-		for _, hidden := range []string{"arbitrary intention", "<API_KEY>", "private result payload", "raw skill instructions",
-			"/docs/", "private search query", "private subtask report", "private subtask context", "mcp__example__some_extension", "private command", "/example-folder"} {
+		// 完整命令是用户主动展开要看的，不算泄露；
+		// 这里只防止结果正文、意图、搜索词、技能内容和完整路径进入时间线。
+		for _, hidden := range []string{"arbitrary intention", "private result payload", "raw skill instructions",
+			"/docs/", "private search query", "private subtask report", "private subtask context", "mcp__example__some_extension", "/example-folder"} {
 			if strings.Contains(allText, hidden) || slices.ContainsFunc(tester.AccessAll(), func(a ui.AccessInfo) bool { return strings.Contains(a.Name+a.Description+a.Value, hidden) }) {
 				t.Errorf("expanded timeline leaked %q", hidden)
 			}
