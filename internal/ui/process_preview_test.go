@@ -25,22 +25,24 @@ func TestProcessCommandPreviewOnlyShowsKnownExecutable(t *testing.T) {
 
 	run.Intent = "Run the project tests"
 	tt.Frame()
-	decisionAccess(t, tt, ui.RoleDisclosure, msg.ProcessRunCommand()+" · Run the project tests · "+msg.PhaseExecuting())
+	// 有 intent 时标题只显示 intent：类别由行首图标承担，
+	// 「Run command · Run the project tests」里两个 Run 在说同一件事。
+	decisionAccess(t, tt, ui.RoleDisclosure, "Run the project tests · "+msg.PhaseExecuting())
 
-	// 后台、轮询与停止同样展示 intent：intent 描述的是这次调用要干什么，
-	// 与前台/后台无关；操作名已经说清了动作类型，两者不冲突。
+	// 后台、轮询与停止同样适用：intent 描述的是这次调用要干什么，
+	// 与前台/后台无关；有 intent 时它就是完整语义。
 	entry := &timeline.Entry{ID: "command", Tool: "exec", ToolStatus: timeline.ToolRunning, Intent: "Run the project tests",
 		ToolParams: map[string]any{"action": "run", "background": true, "command": "git --example <API_KEY>", "env": map[string]any{"EXAMPLE": "private data"}}}
 	tt2 := ui.NewTester(func(c *ui.Context) {
 		v.toolRow(c, LightTheme(), Row{category: processCommands, Tools: []*timeline.Entry{entry}})
 	}, 400, 140)
-	assertProcessPlainRow(t, tt2, msg.ProcessBackgroundCommand()+" · Run the project tests", msg.PhaseExecuting())
+	assertProcessPlainRow(t, tt2, "Run the project tests", msg.PhaseExecuting())
 	entry.ToolParams["action"] = "status"
 	tt2.Frame()
-	assertProcessPlainRow(t, tt2, msg.ProcessCheckJob()+" · Run the project tests", msg.PhaseExecuting())
+	assertProcessPlainRow(t, tt2, "Run the project tests", msg.PhaseExecuting())
 	entry.ToolParams["action"] = "stop"
 	tt2.Frame()
-	assertProcessPlainRow(t, tt2, msg.ProcessStopJob()+" · Run the project tests", msg.PhaseExecuting())
+	assertProcessPlainRow(t, tt2, "Run the project tests", msg.PhaseExecuting())
 }
 
 func TestProcessMCPNamesRenderOnlyValidatedIdentityAndState(t *testing.T) {

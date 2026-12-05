@@ -79,7 +79,8 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 		}
 	}
 	reply := decisionAccess(t, tester, ui.RoleText, "An intervening reply")
-	final := decisionAccess(t, tester, ui.RoleText, "The final reply")
+	// 最后一条仍在流式接收，末尾可能带闪烁光标；光标只是装饰，不参与顺序断言。
+	final := decisionAccess(t, tester, ui.RoleText, "The final reply"+streamingCursorAt(tester))
 	// 最后一个 disclosure 是子任务；回复必须排在它后面。
 	last := disclosures[len(disclosures)-1]
 	if reply.Bounds.Y <= last.Bounds.Y || final.Bounds.Y <= reply.Bounds.Y {

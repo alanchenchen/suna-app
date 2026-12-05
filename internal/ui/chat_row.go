@@ -8,26 +8,40 @@ import (
 )
 
 // 回复尾部只放图标；等剪贴板确认后才显示反馈，且不移动正文。
+//
+// 平时淡出到几乎不可见，鼠标移到这条回复上才完全显现：常驻一个 28px
+// 图标会在正文与工具行之间多出一条突兀的标记。不直接隐藏：隐藏会让
+// 键盘用户无法聚焦到这个按钮，可访问性就退化了。复制中与刚复制完仍完整显示。
 func replyCopyAction(c *ui.Context, theme Theme, id, text string) {
 	msg := locales.In(c.Locale())
-	ui.Row(c).Key("copy-" + id).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
+	row := ui.Row(c).Key("copy-" + id).Absolute().Right(0).Bottom(0).Gap(5).AlignItems(ui.Center)
+	type feedback struct {
+		until  time.Time
+		failed bool
+	}
+	state := ui.Local(row, "clipboard-feedback", func() feedback { return feedback{} })
+	now := c.Now()
+	show := state.until.After(now)
+	if show {
+		c.After(state.until.Sub(now))
+	}
+	// 悬停整条回复而不是按钮本身：按钮淡出时收不到悬停。
+	visible := row.Hovered() || row.Focused() || show
+	if visible {
+		row.Opacity(1)
+	} else {
+		row.Opacity(0.28)
+	}
+	row.Children(func() {
 		button := quietAction(c, theme, msg.CopyReply(), true).Size(28, 28)
-		type feedback struct {
-			until  time.Time
-			failed bool
-		}
-		result := ui.Local(button, "clipboard-feedback", func() feedback { return feedback{} })
-		now := c.Now()
-		show := result.until.After(now)
 		label, ink := msg.CopyReply(), theme.TextMuted
 		if show {
 			label, ink = msg.ReplyCopied(), theme.Success
-			if result.failed {
+			if state.failed {
 				label, ink = msg.ReplyCopyFailed(), theme.Danger
 			}
-			c.After(result.until.Sub(now))
 		}
-		copied := show && !result.failed
+		copied := show && !state.failed
 		button.Tooltip(label).DrawOver(func(p *ui.Painter, r ui.Rect) {
 			x, y := r.X+(r.W-16)/2, r.Y+(r.H-16)/2
 			color := nrgba(ink)
@@ -42,7 +56,7 @@ func replyCopyAction(c *ui.Context, theme Theme, id, text string) {
 		})
 		if button.Clicked() {
 			c.WriteClipboardThen(text, func(err error) {
-				*result = feedback{until: now.Add(2 * time.Second), failed: err != nil}
+				*state = feedback{until: now.Add(2 * time.Second), failed: err != nil}
 			})
 		}
 		if show {

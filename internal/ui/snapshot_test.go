@@ -36,8 +36,9 @@ func TestSnapshotConversation(t *testing.T) {
 			{Role: "user", Content: "帮我看看这个项目的构建为什么失败", Kind: protocol.SnapshotKindText},
 			{Role: "assistant", Content: "我检查了构建配置，问题在于 **构建步骤中没有生成本地化代码**。\n\n补上生成步骤后，`go build ./...` 已通过。", Kind: protocol.SnapshotKindText},
 			{Role: "assistant", Kind: protocol.SnapshotKindText, ObservedTools: []protocol.SnapshotToolLabel{
-				{Name: "readfile", Intent: "读取构建脚本", Status: "done"},
-				{Name: "exec", Intent: "运行测试", Status: "done"},
+				// Runtime 写的是 completed/failed/cancelled，不是 done。
+				{Name: "readfile", Intent: "读取构建脚本", Status: "completed"},
+				{Name: "exec", Intent: "运行测试", Status: "completed"},
 			}},
 		},
 	})
@@ -155,6 +156,8 @@ func readyApp() *app.App {
 func renderPNG(t *testing.T, name string, view func(*ui.Context), w, h int) {
 	t.Helper()
 	tester := ui.NewTester(view, w, h)
+	// 与截图内容同一语言：不设的话产品文案会与示例对话中英混排。
+	tester.SetLocale(shotLocale())
 	// 多跑几帧：滚动到底需要先测量内容高度（MaxY），
 	// 首帧测不出来，第二帧才能应用 ScrollTo。
 	for i := 0; i < 4; i++ {

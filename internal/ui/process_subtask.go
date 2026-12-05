@@ -62,6 +62,7 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 
 func subtaskChildRow(c *ui.Context, theme Theme, child *timeline.Entry) {
 	// 子工具保持平铺，只展示操作、安全目标及状态，不展开参数、反馈或结果。
+	// 与顶层行不同，这里保留操作名：子行是批量列表，每行都靠操作名区分。
 	title := toolOperation(c.Locale(), child)
 	if detail := toolDetailLabel(child); detail != "" && !opaqueProcessText(detail) && !sensitiveSubtaskText(detail) {
 		title += " · " + detail

@@ -332,15 +332,29 @@ func processDetailText(c *ui.Context, theme Theme, text string) {
 func toolHeading(c *ui.Context, tool *timeline.Entry) processHeading {
 	locale := c.Locale()
 	msg := locales.In(locale)
-	title := toolOperation(locale, tool)
-	if detail := toolDetailLabel(tool); detail != "" {
-		title += " · " + detail
-	}
+	title := toolTitle(locale, tool)
 	// 搜索匹配数与 HTTP 状态码是结果本身，放主行；展开看不到更多。
 	for _, badge := range toolResultBadges(msg, tool) {
 		title += " · " + badge
 	}
 	return processHeading{title: title, state: processStatus(msg, tool.ToolStatus), elapsed: toolElapsed(c, msg, tool), delta: fileDeltaTags(tool)}
+}
+
+// toolTitle 组合操作名与它的说明。
+//
+// exec 有 intent 时只显示 intent：「运行命令 · 运行测试」里两个「运行」
+// 在说同一件事，读起来像口吃；类别由行首图标承担。intent 缺失时操作名
+// 是唯一信息，必须保留，否则这一行只剩「完成」。
+func toolTitle(locale string, tool *timeline.Entry) string {
+	operation := toolOperation(locale, tool)
+	detail := toolDetailLabel(tool)
+	if detail == "" {
+		return operation
+	}
+	if tool.Tool == "exec" {
+		return detail
+	}
+	return operation + " · " + detail
 }
 
 // toolDetailLabel 返回操作名后面的说明。

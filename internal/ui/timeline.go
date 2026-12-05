@@ -40,12 +40,22 @@ const (
 	loadMoreRows = 200
 )
 
+// bodyLineHeight 是正文行高。
+//
+// 用户消息与助手正文必须用同一个值：两套行高放在同一屏里，
+// 读起来会像两种字体，虽然字号其实一样。
+const bodyLineHeight float32 = 1.65
+
 // NewTimelineView 创建消息流视图。
 func NewTimelineView() *TimelineView {
 	return &TimelineView{
 		expanded: make(map[string]bool),
 		// Runtime 已合并 delta；不再二次排队显示旧段，避免工具和状态先于正文跳出。
-		md: markdown.Options{Reveal: &markdown.Reveal{Unit: markdown.AtOnce}},
+		// 行高对齐用户消息：markdown 默认 1.5 比消息气泡的 1.65 紧，同屏可见。
+		md: markdown.Options{
+			Reveal: &markdown.Reveal{Unit: markdown.AtOnce},
+			Theme:  &markdown.Theme{LineHeight: bodyLineHeight},
+		},
 	}
 }
 
@@ -229,18 +239,21 @@ func (v *TimelineView) userRow(c *ui.Context, theme Theme, entry *timeline.Entry
 
 func userMessageText(c *ui.Context, theme Theme, text string) {
 	if text != "" {
-		ui.Text(c, text).Selectable().FontSize(bodyFontSize).TextColor(nrgba(theme.Text)).LineHeight(1.65)
+		ui.Text(c, text).Selectable().FontSize(bodyFontSize).TextColor(nrgba(theme.Text)).LineHeight(bodyLineHeight)
 	}
 }
 
 // assistantRow 绘制助手回复。
 //
-// 流式时保留 Markdown 增量渲染；该段完成后才提供复制。
+// 流式时保留 Markdown 增量渲染，并在末尾画一个闪烁光标：没有它，
+// 用户分不清是模型还在写、还是已经卡住。该段完成后才提供复制。
+// 复制按钮绝对定位在回复右下角，不占流：它若占一行，正文与工具行之间
+// 会多出 28px 空隙，而那里本该是紧凑的。
 func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
 	ui.Column(c).Key(entry.ID).FillWidth().Padding(6, 0, 14, 0).
 		Transition(enterTransition()).Children(func() {
 		if entry.Streaming {
-			markdown.Stream(c, entry.Text, &v.md)
+			markdown.Stream(c, streamingSource(c, entry.Text), &v.md)
 			return
 		}
 		markdown.View(c, entry.Text, &v.md)
@@ -248,6 +261,31 @@ func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.
 			replyCopyAction(c, theme, entry.ID, entry.Text)
 		}
 	})
+}
+
+// streamingCursor 是一个半宽竖线，接在流式正文末尾。
+//
+// 用字符而不是单独的元素：独立元素会另起一行，看起来像掉在正文外的方块。
+// 半宽块在中文与代码后面都不抢宽度，也不影响 markdown 的段落解析。
+const streamingCursor = "\u258c"
+
+// streamingSource 在流式正文末尾追加闪烁光标。
+//
+// 用半周期亮/灭而不是透明度渐变：光标是离散的存在信号，渐隐反而像内容在动。
+// Reduce Motion 下保持常亮，不动。
+func streamingSource(c *ui.Context, text string) string {
+	const period = 1060 * time.Millisecond
+	// Reduce Motion 下光标常亮，不需要闪烁帧。
+	if c.Preferences().ReduceMotion {
+		return text + streamingCursor
+	}
+	lit := (c.Now().UnixNano()/(int64(period)/2))%2 == 0
+	// 下一个半周期再画一帧，让闪烁继续。
+	c.After(period / 2)
+	if !lit {
+		return text
+	}
+	return text + streamingCursor
 }
 
 // InteractionView 绘制 Guard / AskUser 决策卡。
