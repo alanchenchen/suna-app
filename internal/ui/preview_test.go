@@ -168,10 +168,11 @@ func TestUserImagePreviewUnavailable(t *testing.T) {
 		{"not an image", mediaRef{Source: invalid, Name: "invalid.png"}},
 		{"symlink", mediaRef{Source: link, Name: "link.png"}},
 		{"remote", mediaRef{Source: "https://example.com/remote.png", Name: "remote.png"}},
-		{"named attachment without public root", mediaRef{Source: "attachment:outside.png", Name: "outside.png"}},
+		// 没有会话 ID 时不能把 attachment: 名拼成路径，只能显示不可用。
+		{"named attachment without session", mediaRef{Source: "attachment:outside.png", Name: "outside.png"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tester := ui.NewTester(func(c *ui.Context) { renderImageAttachment(c, LightTheme(), tc.ref, nil) }, 640, 320)
+			tester := ui.NewTester(func(c *ui.Context) { renderImageAttachment(c, LightTheme(), tc.ref, nil, "") }, 640, 320)
 			tester.SetLocale(LangEnglish)
 			want := "Image preview unavailable"
 			if tc.ref.Name != "" {

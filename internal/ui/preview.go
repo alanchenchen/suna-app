@@ -80,10 +80,11 @@ func decodePreview(path string, expected os.FileInfo, maxSide int) *ui.Bitmap {
 	return bitmap
 }
 
-func renderImageAttachment(c *ui.Context, theme Theme, ref mediaRef, viewer *imageViewer) {
+func renderImageAttachment(c *ui.Context, theme Theme, ref mediaRef, viewer *imageViewer, sessionID string) {
 	frame := ui.Column(c).AlignSelf(ui.Start)
 	state := ui.Local(frame, "attachment-preview", func() attachmentPreview { return attachmentPreview{} })
-	bitmap := state.load(previewablePath(ref))
+	path := previewablePath(sessionID, ref)
+	bitmap := state.load(path)
 	if bitmap == nil {
 		frame.Children(func() {
 			ui.Text(c, mediaLabel(c.Locale(), ref, true)).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
@@ -99,7 +100,7 @@ func renderImageAttachment(c *ui.Context, theme Theme, ref mediaRef, viewer *ima
 		msg := locales.In(c.Locale())
 		label := msg.ImagePreviewOpen(mediaLabel(c.Locale(), ref, false))
 		frame.Role(ui.RoleButton).Label(label).Focusable().Cursor(ui.CursorPointer).Tooltip(label).
-			OnClick(func() { viewer.show(c, ref) })
+			OnClick(func() { viewer.show(c, ref, sessionID) })
 	}
 	frame.Children(func() {
 		ui.Image(c, bitmap).Size(drawW, drawH).Fit(ui.Contain).Radius(previewRadius).

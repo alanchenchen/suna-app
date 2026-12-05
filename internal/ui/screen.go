@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/app"
@@ -550,6 +551,10 @@ func (s *Screen) submit(text string) {
 				return fail(locales.ErrorSaveImage() + err.Error())
 			}
 			image.Path = path
+			// 摘要里只保留文件名，而 Runtime 的 attachment 摘要只带 name。
+			// 用磁盘上的文件名（内容哈希）作为 name，切回会话时才能拼回附件目录预览。
+			// 与 TUI 一致：savePastedImage 返回的 name 就是哈希文件名。
+			image.Name = filepath.Base(path)
 			resolved = append(resolved, image)
 		}
 		if err := a.SendChatMessage(ctx.ctx, targetID, modelRef, newClientMsgID(), messageParts(text, resolved)); err != nil {

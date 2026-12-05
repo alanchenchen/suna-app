@@ -18,8 +18,8 @@ type imageViewer struct {
 	loading <-chan *ui.Bitmap
 }
 
-func (v *imageViewer) show(c *ui.Context, ref mediaRef) {
-	path := previewablePath(ref)
+func (v *imageViewer) show(c *ui.Context, ref mediaRef, sessionID string) {
+	path := previewablePath(sessionID, ref)
 	if path == "" || v.open || v.loading != nil {
 		return
 	}

@@ -122,7 +122,7 @@ func mediaFromPart(source protocol.AttachmentRef) mediaRef {
 	switch source.Kind {
 	case protocol.AttachmentKindPath, protocol.AttachmentKindAttachment:
 		ref.Source = source.Path
-		if ref.Name == "" && previewablePath(ref) != "" {
+		if ref.Name == "" && previewablePath("", ref) != "" {
 			ref.Name = filepath.Base(source.Path)
 		}
 	}
@@ -137,10 +137,16 @@ func mediaFromPart(source protocol.AttachmentRef) mediaRef {
 	return ref
 }
 
-// previewablePath 只接受绝对本地路径，不接触 URL、UNC、设备命名空间或 ADS。
-// v0.32.3 的 attachment.status 不在公开 Catalog 内，没有已确认的会话根目录；
-// attachment: 名称只展示标签，不按默认数据目录或 CWD 查找。
-func previewablePath(ref mediaRef) string {
+// previewablePath 返回可读取的本地绝对路径；无法安全定位时返回空。
+//
+// 两种来源：
+//   - 绝对路径：拖拽的图片指向原文件；
+//   - attachment:<name>：粘贴的图片已落到会话附件目录，按当前会话拼回。
+//     只接受裸文件名，不把名字当成路径，也不按默认目录或 CWD 猜。
+func previewablePath(sessionID string, ref mediaRef) string {
+	if name, ok := strings.CutPrefix(ref.Source, "attachment:"); ok {
+		return attachmentPath(sessionID, name)
+	}
 	path := ref.Source
 	if !filepath.IsAbs(path) || strings.ContainsFunc(path, unicode.IsControl) ||
 		strings.HasPrefix(strings.ReplaceAll(path, "\\", "/"), "//") ||
@@ -148,6 +154,23 @@ func previewablePath(ref mediaRef) string {
 		return ""
 	}
 	return path
+}
+
+// attachmentPath 把附件名拼成会话附件目录下的绝对路径。
+//
+// 名必须是裸文件名：带分隔符、控制字符或 . / .. 的名字一律拒绝，
+// 避免把摘要里的文字当成路径写出目录。
+func attachmentPath(sessionID, name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") ||
+		strings.ContainsFunc(name, unicode.IsControl) {
+		return ""
+	}
+	dir, err := attachmentsDir(sessionID)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, name)
 }
 
 func mediaLabel(locale string, ref mediaRef, unavailable bool) string {

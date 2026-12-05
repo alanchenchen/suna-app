@@ -27,6 +27,9 @@ type TimelineView struct {
 	historyRevision uint64
 	entries         []*timeline.Entry
 	rows            []Row
+	// sessionID 是当前绘制的会话，用于把 attachment:<name> 拼回附件目录。
+	// 只在 UI 线程读写，不跨会话复用。
+	sessionID string
 }
 
 // 行窗口参数。
@@ -81,6 +84,8 @@ func (v *TimelineView) history(source *timeline.Timeline) []Row {
 // viewHistory 只构建视口内的消息。List 按消息 ID 锚定，因此向前翻页时
 // 保留当前阅读位置；Justify(End) 让不足一屏的消息仍然贴底。
 func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, sessionID string, list *ui.ListState, position *ui.ScrollState, source *timeline.Timeline, tail func(*ui.Context)) {
+	// 绘制期间用同一会话 ID 解析附件路径；切会话时由调用方重置历史。
+	v.sessionID = sessionID
 	rows := v.history(source)
 	switch {
 	case v.historyRows == 0:
@@ -204,7 +209,7 @@ func (v *TimelineView) userRow(c *ui.Context, theme Theme, entry *timeline.Entry
 					case "text":
 						userMessageText(c.Key(i), theme, part.Text)
 					case "image":
-						renderImageAttachment(c.Key(i), theme, mediaFromPart(part.Source), &v.viewer)
+						renderImageAttachment(c.Key(i), theme, mediaFromPart(part.Source), &v.viewer, v.sessionID)
 					}
 				}
 				return
@@ -213,7 +218,7 @@ func (v *TimelineView) userRow(c *ui.Context, theme Theme, entry *timeline.Entry
 			if entry.SnapshotKind == protocol.SnapshotKindMedia {
 				refs, rest := splitMediaSummary(text)
 				for i, ref := range refs {
-					renderImageAttachment(c.Key(i), theme, ref, &v.viewer)
+					renderImageAttachment(c.Key(i), theme, ref, &v.viewer, v.sessionID)
 				}
 				text = rest
 			}

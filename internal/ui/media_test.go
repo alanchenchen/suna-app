@@ -133,9 +133,14 @@ func TestSplitMediaSummaryPlain(t *testing.T) {
 	}
 }
 
-// 只有绝对路径能本地预览；URL 与相对路径不行。
+// 本地路径可直接预览；attachment: 名只能拼到当前会话的附件目录。
 func TestPreviewablePath(t *testing.T) {
 	local := filepath.Join(t.TempDir(), "a.png")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	session := "session-1"
+	attachment := filepath.Join(home, ".suna", "attachments", session, "sha256-a.png")
 	tests := []struct {
 		source string
 		want   string
@@ -146,16 +151,29 @@ func TestPreviewablePath(t *testing.T) {
 		{`\\server\share\a.png`, ""},
 		{`\\?\C:\device.png`, ""},
 		{"//server/share/a.png", ""},
-		{"attachment:a.png", ""},
+		// 裸文件名可拼回当前会话的附件目录。
+		{"attachment:sha256-a.png", attachment},
+		// 带路径分隔符、上级目录或控制字符的名字不能当路径用。
 		{"attachment:../a.png", ""},
+		{"attachment:sub/a.png", ""},
+		{"attachment:", ""},
+		{"attachment:.", ""},
+		{"attachment:..", ""},
 		{"https://example.com/a.png", ""},
 		{"relative/a.png", ""},
 		{"", ""},
 	}
 	for _, tt := range tests {
-		if got := previewablePath(mediaRef{Source: tt.source}); got != tt.want {
+		if got := previewablePath(session, mediaRef{Source: tt.source}); got != tt.want {
 			t.Fatalf("previewablePath(%q) = %q, want %q", tt.source, got, tt.want)
 		}
+	}
+}
+
+// 没有会话 ID 时不能拼附件路径：不能猜默认目录。
+func TestPreviewableAttachmentNeedsSession(t *testing.T) {
+	if got := previewablePath("", mediaRef{Source: "attachment:sha256-a.png"}); got != "" {
+		t.Fatalf("previewablePath without session = %q, want empty", got)
 	}
 }
 
@@ -197,7 +215,7 @@ func TestLiveMediaAcceptsLocalSourceKinds(t *testing.T) {
 	// 拖拽与粘贴都是绝对本地路径，都能预览。
 	for _, kind := range []string{protocol.AttachmentKindPath, protocol.AttachmentKindAttachment} {
 		ref := mediaFromPart(protocol.AttachmentRef{Kind: kind, Path: local})
-		if previewablePath(ref) != local || ref.Name != "a.png" {
+		if previewablePath("", ref) != local || ref.Name != "a.png" {
 			t.Fatalf("local ref %q: %+v", kind, ref)
 		}
 	}
