@@ -898,11 +898,11 @@ func (msgs Messages) SettingsRuntimeManaged() string {
 	return Catalog.Format(msgs.locale, "settingsRuntimeManaged", nil)
 }
 
-// SettingsRuntimeExternal says "Installed separately — update it the way you installed it"
+// SettingsRuntimeExternal says "Installed separately · update it your way"
 // in the language the app shows.
 func SettingsRuntimeExternal() string { return In(i18n.Locale()).SettingsRuntimeExternal() }
 
-// SettingsRuntimeExternal says "Installed separately — update it the way you installed it"
+// SettingsRuntimeExternal says "Installed separately · update it your way"
 // in the language of msgs.
 func (msgs Messages) SettingsRuntimeExternal() string {
 	return Catalog.Format(msgs.locale, "settingsRuntimeExternal", nil)
@@ -4174,4 +4174,14 @@ func ActionDismissUpdate() string { return In(i18n.Locale()).ActionDismissUpdate
 // in the language of msgs.
 func (msgs Messages) ActionDismissUpdate() string {
 	return Catalog.Format(msgs.locale, "actionDismissUpdate", nil)
+}
+
+// ReleaseNotes says "Release notes"
+// in the language the app shows.
+func ReleaseNotes() string { return In(i18n.Locale()).ReleaseNotes() }
+
+// ReleaseNotes says "Release notes"
+// in the language of msgs.
+func (msgs Messages) ReleaseNotes() string {
+	return Catalog.Format(msgs.locale, "releaseNotes", nil)
 }

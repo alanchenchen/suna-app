@@ -93,7 +93,7 @@
   "settingsRuntimeNotConnected": "未连接",
   "settingsVersionUnavailable": "版本未知",
   "settingsRuntimeManaged": "由应用管理",
-  "settingsRuntimeExternal": "单独安装，请按原方式更新",
+  "settingsRuntimeExternal": "单独安装 · 请按原方式更新",
   "runtimePairedVersion": "配套版本：{version}",
   "@runtimePairedVersion": {
     "placeholders": {
@@ -423,5 +423,6 @@
   "processRemoveFolderRecursive": "递归删除目录",
   "processRemoveMissing": "删除（不存在）",
   "errorImageMissing": "图片已不在原位置： ",
-  "actionDismissUpdate": "收起更新提示"
+  "actionDismissUpdate": "收起更新提示",
+  "releaseNotes": "更新记录"
 }

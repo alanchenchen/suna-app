@@ -636,16 +636,6 @@ func (s *Settings) deleteMemory(memory protocol.MemoryItem) {
 	s.request(func(ctx context.Context) error { return s.app.DeleteMemory(ctx, memory.ID) })
 }
 
-// field 绘制一行只读设置项。
-func (s *Settings) field(c *ui.Context, theme Theme, label, value string) {
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Text(c, label).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
-		})
-		ui.Text(c, value).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
-	})
-}
-
 // reloadMCP 重载指定 server。同样不占用 busy。
 func (s *Settings) reloadMCP(name string) {
 	if s.mcpPending[name] {

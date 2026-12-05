@@ -93,7 +93,7 @@
   "settingsRuntimeNotConnected": "Not connected",
   "settingsVersionUnavailable": "Version unavailable",
   "settingsRuntimeManaged": "Managed by the App",
-  "settingsRuntimeExternal": "Installed separately — update it the way you installed it",
+  "settingsRuntimeExternal": "Installed separately · update it your way",
   "runtimePairedVersion": "Paired version: {version}",
   "@runtimePairedVersion": {
     "placeholders": {
@@ -423,5 +423,6 @@
   "processRemoveFolderRecursive": "Delete folder (recursive)",
   "processRemoveMissing": "Delete (nothing there)",
   "errorImageMissing": "The image is no longer at its original path: ",
-  "actionDismissUpdate": "Dismiss"
+  "actionDismissUpdate": "Dismiss",
+  "releaseNotes": "Release notes"
 }
