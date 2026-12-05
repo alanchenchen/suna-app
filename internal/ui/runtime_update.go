@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/app"
@@ -19,6 +20,10 @@ func (s *Screen) SettingsVersions() SettingsVersionsOptions {
 			info := s.status.runtimeInfo(hello, msg)
 			// 设置里只展示版本；只有无法开聊时才在主窗口提供组件恢复。
 			info.Action, info.ActionLabel = nil, ""
+			// 版本号可点开所在目录：托管在 ~/.suna，自装在它自己的位置。
+			if binary := s.app.RuntimeBinary(); binary != "" {
+				info.RevealDir = filepath.Dir(binary)
+			}
 			return info
 		},
 	}

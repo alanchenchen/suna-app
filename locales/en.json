@@ -89,10 +89,11 @@
   "settingsAbout": "About",
   "settingsAppVersion": "App version",
   "settingsRuntimeVersion": "Runtime version",
+  "settingsRuntimeReveal": "Show Runtime {version} in a folder",
   "settingsRuntimeNotConnected": "Not connected",
   "settingsVersionUnavailable": "Version unavailable",
   "settingsRuntimeManaged": "Managed by the App",
-  "settingsRuntimeExternal": "Installed separately",
+  "settingsRuntimeExternal": "Installed separately — update it the way you installed it",
   "runtimePairedVersion": "Paired version: {version}",
   "@runtimePairedVersion": {
     "placeholders": {
@@ -149,6 +150,7 @@
   "modelPickModel": "Choose a model",
   "modelApiKey": "API key",
   "modelNoModels": "No models configured yet",
+  "modelNoModelsHint": "Add a provider with its API key first, then pick a model from its list. You can switch any time.",
   "modelDefault": "Default",
   "modelSetDefault": "Set as default",
   "modelReasoning": "Reasoning settings",

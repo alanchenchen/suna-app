@@ -188,6 +188,15 @@ func (a *App) RuntimeManagedDaemonVerified() bool {
 	return a.selection.daemonVerified(a.status, a.conn)
 }
 
+// RuntimeBinary 返回本次连接使用的 Runtime 可执行文件路径，未连接时为空。
+//
+// 只用于展示位置（如设置页打开所在目录），不参与发现或启动决策。
+func (a *App) RuntimeBinary() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.selection.binary
+}
+
 func (a *App) setStatus(status Status, failure *Failure) {
 	a.mu.Lock()
 	if a.life.Err() != nil {

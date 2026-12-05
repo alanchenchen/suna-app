@@ -89,10 +89,11 @@
   "settingsAbout": "关于",
   "settingsAppVersion": "应用版本",
   "settingsRuntimeVersion": "Runtime 版本",
+  "settingsRuntimeReveal": "在文件夹中显示 Runtime {version}",
   "settingsRuntimeNotConnected": "未连接",
   "settingsVersionUnavailable": "版本未知",
   "settingsRuntimeManaged": "由应用管理",
-  "settingsRuntimeExternal": "单独安装",
+  "settingsRuntimeExternal": "单独安装，请按原方式更新",
   "runtimePairedVersion": "配套版本：{version}",
   "@runtimePairedVersion": {
     "placeholders": {
@@ -149,6 +150,7 @@
   "modelPickModel": "选择模型",
   "modelApiKey": "API Key",
   "modelNoModels": "还没有配置模型",
+  "modelNoModelsHint": "先添加服务商并填入 API Key，再从它的模型列表里选一个。之后可以随时切换。",
   "modelDefault": "默认",
   "modelSetDefault": "设为默认",
   "modelReasoning": "思考设置",

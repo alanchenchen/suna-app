@@ -856,6 +856,18 @@ func (msgs Messages) SettingsRuntimeVersion() string {
 	return Catalog.Format(msgs.locale, "settingsRuntimeVersion", nil)
 }
 
+// SettingsRuntimeReveal says "Show Runtime {version} in a folder"
+// in the language the app shows.
+func SettingsRuntimeReveal(version string) string {
+	return In(i18n.Locale()).SettingsRuntimeReveal(version)
+}
+
+// SettingsRuntimeReveal says "Show Runtime {version} in a folder"
+// in the language of msgs.
+func (msgs Messages) SettingsRuntimeReveal(version string) string {
+	return Catalog.Format(msgs.locale, "settingsRuntimeReveal", map[string]any{"version": version})
+}
+
 // SettingsRuntimeNotConnected says "Not connected"
 // in the language the app shows.
 func SettingsRuntimeNotConnected() string { return In(i18n.Locale()).SettingsRuntimeNotConnected() }
@@ -886,11 +898,11 @@ func (msgs Messages) SettingsRuntimeManaged() string {
 	return Catalog.Format(msgs.locale, "settingsRuntimeManaged", nil)
 }
 
-// SettingsRuntimeExternal says "Installed separately"
+// SettingsRuntimeExternal says "Installed separately — update it the way you installed it"
 // in the language the app shows.
 func SettingsRuntimeExternal() string { return In(i18n.Locale()).SettingsRuntimeExternal() }
 
-// SettingsRuntimeExternal says "Installed separately"
+// SettingsRuntimeExternal says "Installed separately — update it the way you installed it"
 // in the language of msgs.
 func (msgs Messages) SettingsRuntimeExternal() string {
 	return Catalog.Format(msgs.locale, "settingsRuntimeExternal", nil)
@@ -1386,6 +1398,16 @@ func ModelNoModels() string { return In(i18n.Locale()).ModelNoModels() }
 // in the language of msgs.
 func (msgs Messages) ModelNoModels() string {
 	return Catalog.Format(msgs.locale, "modelNoModels", nil)
+}
+
+// ModelNoModelsHint says "Add a provider with its API key first, then pick a model from its list. You can switch any time."
+// in the language the app shows.
+func ModelNoModelsHint() string { return In(i18n.Locale()).ModelNoModelsHint() }
+
+// ModelNoModelsHint says "Add a provider with its API key first, then pick a model from its list. You can switch any time."
+// in the language of msgs.
+func (msgs Messages) ModelNoModelsHint() string {
+	return Catalog.Format(msgs.locale, "modelNoModelsHint", nil)
 }
 
 // ModelDefault says "Default"

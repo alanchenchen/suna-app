@@ -35,6 +35,8 @@ type SettingsRuntimeInfo struct {
 	ActionLabel    string
 	ActionDisabled bool
 	Action         func()
+	// RevealDir 是版本号可点击打开的位置；空表示不可点。
+	RevealDir string
 }
 
 // SetVersionsOptions 在首次绘制设置窗口之前注入版本与更新入口。
@@ -115,15 +117,14 @@ func (s *Settings) runtimeVersionRow(c *ui.Context, theme Theme, msg locales.Mes
 	if get := s.versions.opts.Runtime; get != nil && (hello != nil || s.app.Status() == app.StatusIncompatible || s.app.RuntimeUpdate().Phase != "") {
 		info = get(hello, msg)
 	}
+	// 托管安装不解释归属：用户不需要知道是谁装的，只需要知道能用。
+	// 只有单独安装时才需要说明，因为更新方式不同。
 	var ownership string
-	switch info.Ownership {
-	case SettingsRuntimeManaged:
-		ownership = msg.SettingsRuntimeManaged()
-	case SettingsRuntimeExternal:
+	if info.Ownership == SettingsRuntimeExternal {
 		ownership = msg.SettingsRuntimeExternal()
 	}
 	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		versionLabel(c, theme, msg.SettingsRuntimeVersion(), version, ownership)
+		s.runtimeVersionLabel(c, theme, msg, version, ownership, info.RevealDir)
 		if info.Action != nil && info.ActionLabel != "" {
 			if quietTextAction(c, theme, info.ActionLabel, !info.ActionDisabled && !s.closed).Clicked() && s.app.Hello() == hello {
 				info.Action()
@@ -133,6 +134,33 @@ func (s *Settings) runtimeVersionRow(c *ui.Context, theme Theme, msg locales.Mes
 	if info.Hint != "" {
 		ui.Text(c, info.Hint).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 	}
+}
+
+// runtimeVersionLabel 绘制 Runtime 版本；有位置时整行可点击打开目录。
+func (s *Settings) runtimeVersionLabel(c *ui.Context, theme Theme, msg locales.Messages, version, ownership, dir string) {
+	content := func() {
+		ui.Text(c, msg.SettingsRuntimeVersion()).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+		ui.Text(c, version).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		if ownership != "" {
+			ui.Text(c, ownership).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+		}
+	}
+	if dir == "" {
+		ui.Column(c).Grow(1).Gap(2).Children(content)
+		return
+	}
+	// 可点时才给悬停反馈与手型光标，否则看起来像能点却没反应。
+	row := ui.ButtonBase(c).Grow(1).MinWidth(0).Gap(2).Radius(6).Padding(2, 4).
+		Role(ui.RoleButton).Label(msg.SettingsRuntimeReveal(version)).Cursor(ui.CursorPointer)
+	if row.Hovered() || row.Focused() {
+		row.Background(nrgba(theme.Surface))
+	}
+	if row.Clicked() {
+		if err := openPath(dir); err != nil {
+			s.err = err.Error()
+		}
+	}
+	row.Children(content)
 }
 
 func versionLabel(c *ui.Context, theme Theme, label, version, ownership string) {

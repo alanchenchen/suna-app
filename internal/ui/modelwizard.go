@@ -20,7 +20,6 @@ type wizardProvider struct {
 var wizardProviders = []wizardProvider{
 	{name: "OpenAI", id: "openai", protocol: "openai_responses", baseURL: "https://api.openai.com/v1"},
 	{name: "Anthropic", id: "anthropic", protocol: "anthropic", baseURL: "https://api.anthropic.com"},
-	{name: "DeepSeek", id: "deepseek", protocol: "openai_chat", baseURL: "https://api.deepseek.com/v1"},
 	{id: "custom", protocol: "openai_chat"},
 }
 

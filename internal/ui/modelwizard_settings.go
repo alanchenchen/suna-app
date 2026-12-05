@@ -63,7 +63,11 @@ func (s *Settings) models(c *ui.Context, theme Theme, config *protocol.ConfigPar
 		canSet := writable && !s.busy && !s.closed
 		canOpen := canSet && openModelWizardWithIntent != nil
 		if len(config.Models) == 0 {
-			ui.Text(c, msg.ModelNoModels()).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+			// 空状态说清两步关系：用户不知道要先加服务商再加模型。
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, msg.ModelNoModels()).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
+				ui.Text(c, msg.ModelNoModelsHint()).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+			})
 		}
 		if !writable {
 			ui.Text(c, msg.ModelConfigUnsupported()).FillWidth().TextColor(nrgba(theme.TextMuted))

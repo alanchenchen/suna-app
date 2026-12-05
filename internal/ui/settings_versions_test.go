@@ -38,8 +38,12 @@ func TestSettingsVersionsFollowsHello(t *testing.T) {
 	tester := newVersionsTester(s)
 	tester.SetLocale("zh-Hans")
 	msg := locales.In("zh-Hans")
+	// 托管安装不解释归属：用户不需要知道是谁装的。
 	assertVersionsText(t, tester, msg.SettingsAbout(), msg.SettingsAppVersion(), version.Current(),
-		msg.SettingsRuntimeVersion(), "v0.0.0-fake", msg.SettingsRuntimeManaged(), msg.StatusRuntimeInstallHint())
+		msg.SettingsRuntimeVersion(), "v0.0.0-fake", msg.StatusRuntimeInstallHint())
+	if tester.HasText(msg.SettingsRuntimeManaged()) {
+		t.Fatalf("managed Runtime still explained itself: %q", tester.Texts())
+	}
 	clickVersionAction(t, tester, msg.ActionChange())
 	if actions != 1 {
 		t.Fatalf("Runtime actions = %d, want 1", actions)
