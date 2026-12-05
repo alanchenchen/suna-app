@@ -32,6 +32,9 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
+      # 不要用「Re-run jobs」重跑失败的本 run：产物按 run 归档，重跑会在
+      # 同一个 run 里留下第二份 github-pages，deploy-pages 见到两份就直接失败。
+      # 失败后请用 workflow_dispatch（或推一次 commit）开一个新 run。
       - uses: actions/upload-pages-artifact@v3
         with:
           path: website
