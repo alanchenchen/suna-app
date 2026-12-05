@@ -8,7 +8,8 @@ import (
 	myui "github.com/egoist/mygo/ui"
 )
 
-// 宠物必须能推进相位并产生眨眼，否则界面上是个静止的方块。
+// 宠物必须能产生眨眼，否则界面上是个静止的方块。
+// 眨眼与状态周期解耦：用独立的 blinkBase 计时。
 func TestPetAnimates(t *testing.T) {
 	pet := NewPet(24)
 	if pet.State() != PetIdle {
@@ -16,42 +17,61 @@ func TestPetAnimates(t *testing.T) {
 	}
 
 	// 推进到眨眼窗口内，blink 应大于 0。
-	pet.Advance(pet.startedAt.Add(4200 * 1000 * 1000 * 0.96))
+	pet.Advance(pet.blinkBase.Add(petBlinkPeriod - petBlinkSpan/2))
 	if pet.blink <= 0 {
-		t.Fatalf("blink = %v at phase %.2f, want > 0 during blink window", pet.blink, pet.phase)
+		t.Fatalf("blink = %v, want > 0 during blink window", pet.blink)
 	}
 
-	// 周期开头应完全睁眼。
+	// 眨眼窗口之前应完全睁眼。
 	pet2 := NewPet(24)
-	pet2.Advance(pet2.startedAt.Add(100 * 1000 * 1000))
+	pet2.Advance(pet2.blinkBase.Add(100 * time.Millisecond))
 	if pet2.blink != 0 {
 		t.Fatalf("blink = %v at start of cycle, want 0", pet2.blink)
 	}
 }
 
-// 状态切换必须重置相位，避免动效跳变。
-func TestPetStateReset(t *testing.T) {
+// 运行中也要眨眼：小尺寸下颜色变化不明显，眨眼是唯一的活动感。
+func TestPetBlinksWhileWorking(t *testing.T) {
 	pet := NewPet(24)
-	pet.Advance(pet.startedAt.Add(2000 * 1000 * 1000))
-	before := pet.phase
-	if before == 0 {
-		t.Fatal("phase did not advance")
-	}
 	pet.SetState(PetWorking)
-	if pet.phase != 0 {
-		t.Fatalf("phase = %v after SetState, want 0", pet.phase)
+	pet.Advance(pet.blinkBase.Add(petBlinkPeriod - petBlinkSpan/2))
+	if pet.blink <= 0 {
+		t.Fatalf("blink = %v while working, want > 0", pet.blink)
 	}
 }
 
-// 非空闲状态不眨眼。
+// 状态切换必须重置动作相位，避免动效跳变；眨眼计时不受影响。
+func TestPetStateReset(t *testing.T) {
+	pet := NewPet(24)
+	pet.SetState(PetWorking)
+	pet.Advance(pet.startedAt.Add(200 * time.Millisecond))
+	if pet.phase == 0 {
+		t.Fatal("phase did not advance")
+	}
+	blinkBase := pet.blinkBase
+	pet.SetState(PetThinking)
+	if pet.phase != 0 {
+		t.Fatalf("phase = %v after SetState, want 0", pet.phase)
+	}
+	// 切换状态不能让眨眼重新计时，否则连续切换时眨眼被一直推迟。
+	if !pet.blinkBase.Equal(blinkBase) {
+		t.Fatal("SetState reset the blink clock")
+	}
+}
+
+// 完成态眼睛已经眯起，不参与眨眼；思考态与运行态照常眨眼。
 func TestPetNoBlinkWhenBusy(t *testing.T) {
-	for _, state := range []PetState{PetWorking, PetThinking, PetHappy} {
-		pet := NewPet(24)
-		pet.SetState(state)
-		pet.Advance(pet.startedAt.Add(4200 * 1000 * 1000))
-		if pet.blink != 0 {
-			t.Fatalf("state %v blink = %v, want 0", state, pet.blink)
-		}
+	pet := NewPet(24)
+	pet.SetState(PetHappy)
+	// 把眨眼窗口对齐到庆祝期内，验证它仍然不眨。
+	now := pet.startedAt.Add(700 * time.Millisecond)
+	pet.blinkBase = now.Add(-(petBlinkPeriod - petBlinkSpan/2))
+	pet.Advance(now)
+	if pet.State() != PetHappy {
+		t.Fatalf("state = %v, want happy during celebration", pet.State())
+	}
+	if pet.blink != 0 {
+		t.Fatalf("happy blink = %v, want 0", pet.blink)
 	}
 }
 
@@ -102,26 +122,128 @@ func TestPetThinkingEyesAlternate(t *testing.T) {
 	}
 }
 
-// 完成态弹跳一次后回到原位。
-func TestPetHappyBouncesOnce(t *testing.T) {
+// 完成态是递减的三次弹跳，最后落回原位，不会无限循环。
+func TestPetHappyBouncesThenSettles(t *testing.T) {
 	pet := NewPet(100)
 	pet.SetState(PetHappy)
-	pet.Advance(pet.startedAt.Add(pet.period() / 4))
-	if pet.bob() <= 0 {
-		t.Fatalf("bob = %v during first half, want positive", pet.bob())
+
+	// 全程至少跳起一次。
+	var peak float32
+	for i := 0; i <= 100; i++ {
+		pet.Advance(pet.startedAt.Add(time.Duration(float64(petHappyDuration) * float64(i) / 100)))
+		peak = max(peak, pet.bob())
 	}
-	pet.Advance(pet.startedAt.Add(pet.period() * 3 / 4))
+	if peak <= 0 {
+		t.Fatal("happy never bounced")
+	}
+	if peak > 100*0.11 {
+		t.Fatalf("bounce amplitude %v exceeds 11%% of size", peak)
+	}
+
+	// 庆祝结束后自动回到空闲，不再继续弹跳。
+	pet.Advance(pet.startedAt.Add(petHappyDuration + 10*time.Millisecond))
+	if pet.State() != PetIdle {
+		t.Fatalf("state after celebration = %v, want idle", pet.State())
+	}
 	if pet.bob() != 0 {
-		t.Fatalf("bob = %v after first half, want 0", pet.bob())
+		t.Fatalf("bob = %v after celebration, want 0", pet.bob())
+	}
+}
+
+// 弹跳必须递减：后一次比前一次轻，才像庆祝而不是卡住。
+func TestPetHappyBounceDecays(t *testing.T) {
+	pet := NewPet(100)
+	pet.SetState(PetHappy)
+	// 三个峰值在 t = 1/6, 3/6, 5/6。
+	peaks := make([]float32, 3)
+	for i := range peaks {
+		t := float32(2*i+1) / 6
+		pet.Advance(pet.startedAt.Add(time.Duration(float64(petHappyDuration) * float64(t))))
+		peaks[i] = pet.bob()
+	}
+	if !(peaks[0] > peaks[1] && peaks[1] > peaks[2]) {
+		t.Fatalf("bounces do not decay: %v", peaks)
+	}
+}
+
+// 小尺寸不位移：标题栏里几像素的抖动读起来像渲染故障。
+func TestPetSmallSizeDoesNotBob(t *testing.T) {
+	for _, state := range []PetState{PetWorking, PetHappy} {
+		pet := NewPet(26)
+		pet.SetState(state)
+		for i := 0; i <= 20; i++ {
+			pet.Advance(pet.startedAt.Add(time.Duration(i) * 70 * time.Millisecond))
+			if pet.bob() != 0 {
+				t.Fatalf("state %v bobbed %v at 26px", state, pet.bob())
+			}
+		}
+	}
+}
+
+// 小尺寸下四个状态必须能区分：靠眼睛形状，不靠变色。
+func TestPetSmallSizeStatesDiffer(t *testing.T) {
+	theme := LightTheme()
+	// 身体颜色必须一致：同一只宠物不该在不同状态变成另一个东西。
+	for _, state := range []PetState{PetIdle, PetWorking, PetThinking, PetHappy} {
+		pet := NewPet(petSize)
+		pet.SetState(state)
+		if c := pet.solid(theme); c != theme.Accent {
+			t.Fatalf("state %v changed the body color to %v", state, c)
+		}
+	}
+	// 眼睛高度必须两两不同，否则小尺寸下没有可读的状态信号。
+	heights := make(map[float32]PetState, 4)
+	for _, state := range []PetState{PetIdle, PetWorking, PetThinking, PetHappy} {
+		pet := NewPet(petSize)
+		pet.SetState(state)
+		// 取动作周期中点，避开呼吸的两个端点。
+		if period := pet.period(); period > 0 {
+			pet.Advance(pet.startedAt.Add(period / 2))
+		} else {
+			pet.Advance(pet.startedAt)
+		}
+		h := pet.eyeHeight()
+		if other, dup := heights[h]; dup {
+			t.Fatalf("states %v and %v have the same eye height %.2f", other, state, h)
+		}
+		heights[h] = state
 	}
 }
 
 // 空闲不位移，也不错位眼睛。
 func TestPetIdleStaysStill(t *testing.T) {
 	pet := NewPet(100)
-	pet.Advance(pet.startedAt.Add(pet.period() / 4))
+	pet.Advance(pet.startedAt.Add(500 * time.Millisecond))
 	if pet.bob() != 0 || pet.eyeOffset(0) != 0 || pet.eyeOffset(1) != 0 {
 		t.Fatalf("idle moved: bob=%v offsets=%v/%v", pet.bob(), pet.eyeOffset(0), pet.eyeOffset(1))
+	}
+}
+
+// 空闲没有周期动作，但仍要为眨眼排帧。
+func TestPetIdleSchedulesBlinkFrames(t *testing.T) {
+	pet := NewPet(26)
+	if delay := pet.nextFrame(pet.startedAt); delay <= 0 {
+		t.Fatal("idle scheduled no frame, blink would never show")
+	}
+	// 眨眼窗口内用更高帧率推进，否则眨眼会被跳帧跨过。
+	pet.Advance(pet.blinkBase.Add(petBlinkPeriod - petBlinkSpan/2))
+	if delay := pet.nextFrame(pet.blinkBase.Add(petBlinkPeriod - petBlinkSpan/2)); delay > 40*time.Millisecond {
+		t.Fatalf("blink frame delay = %v, want <= 40ms", delay)
+	}
+}
+
+// 完成庆祝结束后必须停止排帧，否则会永远重绘。
+func TestPetStopsFramesAfterCelebration(t *testing.T) {
+	pet := NewPet(100)
+	pet.SetState(PetHappy)
+	now := pet.startedAt.Add(petHappyDuration + time.Second)
+	pet.Advance(now)
+	if pet.State() != PetIdle {
+		t.Fatalf("state = %v, want idle", pet.State())
+	}
+	// 空闲只排眨眼帧，不再为动作排帧。
+	if delay := pet.nextFrame(now); delay <= 0 || delay > petBlinkPeriod {
+		t.Fatalf("idle frame delay = %v, want within one blink period", delay)
 	}
 }
 

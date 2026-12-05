@@ -20,21 +20,35 @@ func TestSnapshotPetPhases(t *testing.T) {
 		name  string
 		state PetState
 		phase float32
+		// blink 把眨眼窗口对齐到该帧，验证闭眼形状。
+		blink bool
 	}
 	frames := []frame{
-		{"idle-open", PetIdle, 0},
-		{"idle-blink", PetIdle, 0.96},
-		{"working-up", PetWorking, 0.25},
-		{"working-down", PetWorking, 0.75},
-		{"thinking-a", PetThinking, 0.25},
-		{"thinking-b", PetThinking, 0.75},
-		{"happy-rise", PetHappy, 0.125},
-		{"happy-rest", PetHappy, 0.75},
+		{"idle-open", PetIdle, 0, false},
+		{"idle-blink", PetIdle, 0, true},
+		{"working-up", PetWorking, 0.25, false},
+		{"working-down", PetWorking, 0.75, false},
+		{"working-blink", PetWorking, 0, true},
+		{"thinking-a", PetThinking, 0.25, false},
+		{"thinking-b", PetThinking, 0.75, false},
+		{"happy-rise", PetHappy, 0.17, false},
+		{"happy-fall", PetHappy, 0.5, false},
+		{"happy-rest", PetHappy, 0.98, false},
 	}
 	for _, f := range frames {
 		pet := NewPet(160)
 		pet.SetState(f.state)
-		pet.Advance(pet.startedAt.Add(time.Duration(float64(pet.period()) * float64(f.phase))))
+		now := pet.startedAt
+		if f.state == PetHappy {
+			now = pet.startedAt.Add(time.Duration(float64(petHappyDuration) * float64(f.phase)))
+		} else if period := pet.period(); period > 0 {
+			now = pet.startedAt.Add(time.Duration(float64(period) * float64(f.phase)))
+		}
+		if f.blink {
+			// 把眨眼窗口的中心对齐到当前时刻。
+			pet.blinkBase = now.Add(-(petBlinkPeriod - petBlinkSpan/2))
+		}
+		pet.Advance(now)
 		file, err := os.Create("snap-pet-" + f.name + ".png")
 		if err != nil {
 			t.Fatal(err)

@@ -18,14 +18,16 @@ import (
 // 它是 App 状态的纯函数：每次重绘都从 App 读取当前状态重建元素。
 // 只持有纯 UI 状态（草稿、宠物相位、侧边栏展开、错误提示）。
 type Screen struct {
-	app      *app.App
-	theme    Theme
-	pet      *Pet
-	tl       *TimelineView
-	card     *InteractionView
-	status   *StatusScreen
-	composer *Composer
-	updater  *Updater
+	app   *app.App
+	theme Theme
+	pet   *Pet
+	// celebratedRun 记录已经庆祝过的 run ID：run 停在 done 时只庆祝一次。
+	celebratedRun string
+	tl            *TimelineView
+	card          *InteractionView
+	status        *StatusScreen
+	composer      *Composer
+	updater       *Updater
 	// sidebarOpen 是目标状态；sidebarExtent 供正文按动画中的实际宽度排版。
 	sidebarOpen   bool
 	sidebarExtent float32
@@ -139,19 +141,7 @@ func (s *Screen) View(c *ui.Context) {
 //
 // 只为实际变化的表情安排帧；隐藏或不在前台时不主动重绘。
 func (s *Screen) advancePet(c *ui.Context) {
-	run := s.app.Timeline().Run()
-	switch {
-	case run == nil:
-		s.pet.SetState(PetIdle)
-	case run.State == protocol.AgentRunDone:
-		s.pet.SetState(PetHappy)
-	case run.Active() && (run.Stage == timeline.StageReasoning || run.Stage == timeline.StageWaitingModel):
-		s.pet.SetState(PetThinking)
-	case run.Active():
-		s.pet.SetState(PetWorking)
-	default:
-		s.pet.SetState(PetIdle)
-	}
+	s.syncPet()
 
 	if c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
 		s.pet.blink = 0
@@ -161,6 +151,46 @@ func (s *Screen) advancePet(c *ui.Context) {
 	if delay := s.pet.nextFrame(c.Now()); delay > 0 {
 		c.After(delay)
 	}
+}
+
+// syncPet 把当前显示的内容映射成表情。
+//
+// 必须看当前显示的是哪个会话：空草稿时时间线里还留着上一个会话的 run，
+// 直接读它会让空会话的大宠物显示「运行中」，和用户看到的空页面矛盾。
+func (s *Screen) syncPet() {
+	state, celebrated := petStateFor(s.composer.stagedChat, s.pet.State(), s.celebratedRun, s.app.Timeline().Run())
+	s.celebratedRun = celebrated
+	s.pet.SetState(state)
+}
+
+// petStateFor 把当前显示状态与 run 映射成表情，返回新表情与已庆祝的 run ID。
+//
+// 纯函数，便于直接验证规则，不需要完整 App。
+//   - staged：空草稿没有会话，也没有进行中的工作；
+//   - current 为 PetHappy 时不覆盖：庆祝由宠物自己计时结束，
+//     否则下一帧就改回 Idle，弹跳永远看不到；
+//   - done 只庆祝一次：run 会一直停在 done，每帧重置 Happy 会无限弹跳。
+func petStateFor(staged bool, current PetState, celebratedRun string, run *timeline.Run) (PetState, string) {
+	if staged {
+		return PetIdle, celebratedRun
+	}
+	if current == PetHappy {
+		return PetHappy, celebratedRun
+	}
+	switch {
+	case run == nil:
+		return PetIdle, celebratedRun
+	case run.State == protocol.AgentRunDone:
+		if celebratedRun != run.ID {
+			return PetHappy, run.ID
+		}
+		return PetIdle, celebratedRun
+	case run.Active() && (run.Stage == timeline.StageReasoning || run.Stage == timeline.StageWaitingModel):
+		return PetThinking, celebratedRun
+	case run.Active():
+		return PetWorking, celebratedRun
+	}
+	return PetIdle, celebratedRun
 }
 
 // titleBar 将原生窗口控件、会话和设置操作放在同一行。

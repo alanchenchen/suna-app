@@ -12,14 +12,29 @@ import (
 type PetState uint8
 
 const (
-	// PetIdle 空闲：眨眼与偶尔东张西望。
+	// PetIdle 空闲：眨眼，偶尔东张西望。
 	PetIdle PetState = iota
 	// PetWorking 运行中：呼吸与轻微起伏。
 	PetWorking
 	// PetThinking 思考中：两眼交替缩放。
 	PetThinking
-	// PetHappy 刚完成：弯眼与弹跳。
+	// PetHappy 刚完成：几次逐渐减弱的弹跳，随后自动回到空闲。
 	PetHappy
+)
+
+const (
+	// petHappyDuration 是一次完成庆祝的总时长。到期自动回到空闲：
+	// run 会一直停在 done，不设终点就会无限弹跳。
+	petHappyDuration = 1400 * time.Millisecond
+	// petBlinkPeriod 是眨眼间隔。约 3.6 秒一次接近人的自然频率；
+	// 与状态周期解耦，运行中也会眨眼，否则看起来像卡住的图标。
+	petBlinkPeriod = 3600 * time.Millisecond
+	// petBlinkSpan 是一次眨眼的时长，短到不打断阅读。
+	petBlinkSpan = 220 * time.Millisecond
+	// petDetailMinSize 是启用位移与渐变的尺寸下限。
+	// 低于它时几像素的位移读起来像抖动而不是生命，渐变也会糊成一块脏色；
+	// 此时只用颜色与眨眼表达状态。
+	petDetailMinSize float32 = 40
 )
 
 // Pet 是 Suna 的品牌形象与状态指示器。
@@ -34,14 +49,18 @@ type Pet struct {
 	state     PetState
 	size      float32
 	startedAt time.Time
+	// blinkBase 是眨眼周期的起点，与状态无关：切换状态不能让眨眼重新计时，
+	// 否则连续切换时眨眼会被一直推迟。
+	blinkBase time.Time
 	phase     float32
-	// blink 是眨眼进度（0 = 睁眼，1 = 闭眼），由相位推导。
+	// blink 是眨眼进度（0 = 睁眼，1 = 闭眼），由当前时刻推导。
 	blink float32
 }
 
 // NewPet 创建一个宠物，默认空闲态。
 func NewPet(size float32) *Pet {
-	return &Pet{size: size, startedAt: time.Now()}
+	now := time.Now()
+	return &Pet{size: size, startedAt: now, blinkBase: now}
 }
 
 // SetSize 调整身体边长。
@@ -60,19 +79,22 @@ func (p *Pet) SetState(state PetState) {
 // State 返回当前表情。
 func (p *Pet) State() PetState { return p.state }
 
-// Advance 按当前时间推进动画相位（0..1 循环）。
+// Advance 按当前时间推进动画相位，并在庆祝结束后自动回到空闲。
 func (p *Pet) Advance(now time.Time) {
-	period := p.period()
-	if period <= 0 {
-		return
+	// 完成庆祝是一次性的：run 停在 done 时不再无限弹跳。
+	if p.state == PetHappy && now.Sub(p.startedAt) >= petHappyDuration {
+		p.state, p.startedAt, p.phase = PetIdle, now, 0
 	}
-	elapsed := max(0, now.Sub(p.startedAt))
-	// period 已是 time.Duration（纳秒），不能再乘 time.Millisecond。
-	p.phase = float32(elapsed%period) / float32(period)
-	p.blink = p.blinkAmount()
+	if period := p.period(); period > 0 {
+		elapsed := max(0, now.Sub(p.startedAt))
+		p.phase = float32(elapsed%period) / float32(period)
+	} else {
+		p.phase = 0
+	}
+	p.blink = p.blinkAt(now)
 }
 
-// period 返回当前状态的动画周期。
+// period 返回当前状态的动作周期；空闲没有周期性动作，返回 0。
 func (p *Pet) period() time.Duration {
 	switch p.state {
 	case PetWorking:
@@ -80,69 +102,89 @@ func (p *Pet) period() time.Duration {
 	case PetThinking:
 		return 1000 * time.Millisecond
 	case PetHappy:
-		return 700 * time.Millisecond
+		return petHappyDuration
 	}
-	return 4200 * time.Millisecond
+	return 0
 }
 
-const petBlinkStart = 0.93
-
-// nextFrame 返回下一次需要重绘的延迟；0 表示当前状态不需要动画。
+// nextFrame 返回下一次需要重绘的延迟；0 表示当前不需要动画。
 //
-// 空闲只在眨眼窗口内排帧，其余状态按各自周期排帧；
-// 窗口隐藏、不在前台或开启 Reduce Motion 时由调用方跳过。
+// 取状态动作与眨眼两者中更早的一个；窗口隐藏、不在前台或开启
+// Reduce Motion 时由调用方跳过。
 func (p *Pet) nextFrame(now time.Time) time.Duration {
-	period := p.period()
-	if period <= 0 {
+	var delay time.Duration
+	if period := p.period(); period > 0 {
+		elapsed := max(0, now.Sub(p.startedAt)) % period
+		delay = min(60*time.Millisecond, period-elapsed)
+	}
+	if blink := p.nextBlinkFrame(now); blink > 0 && (delay == 0 || blink < delay) {
+		delay = blink
+	}
+	return delay
+}
+
+// nextBlinkFrame 返回下一次眨眼相关重绘的延迟。
+func (p *Pet) nextBlinkFrame(now time.Time) time.Duration {
+	if p.state == PetHappy {
+		// 庆祝期间眼睛已经眯起来，不再眨眼。
 		return 0
 	}
-	elapsed := max(0, now.Sub(p.startedAt)) % period
-	if p.state != PetIdle {
-		// 活跃状态按固定帧率推进，保证位移与缩放连续。
-		return min(60*time.Millisecond, period-elapsed)
-	}
-	start := time.Duration(float64(period) * petBlinkStart)
+	elapsed := max(0, now.Sub(p.blinkBase)) % petBlinkPeriod
+	start := petBlinkPeriod - petBlinkSpan
 	if elapsed < start {
 		return start - elapsed
 	}
-	return min(60*time.Millisecond, period-elapsed)
+	return min(40*time.Millisecond, petBlinkPeriod-elapsed)
 }
 
-// blinkAmount 返回当前眨眼程度（0 = 睁眼，1 = 完全闭合）。
+// blinkAt 返回当前眨眼程度（0 = 睁眼，1 = 完全闭合）。
 //
-// 眨眼只在空闲时发生，且集中在周期末尾很短的一段，模拟自然的偶发眨眼。
-func (p *Pet) blinkAmount() float32 {
-	if p.state != PetIdle {
+// 眨眼与状态周期解耦：运行中也会眨眼，否则小尺寸下只剩颜色变化，
+// 看起来像一张静止的图。
+func (p *Pet) blinkAt(now time.Time) float32 {
+	if p.state == PetHappy {
 		return 0
 	}
-	const start = petBlinkStart
-	if p.phase < start {
+	elapsed := max(0, now.Sub(p.blinkBase)) % petBlinkPeriod
+	start := petBlinkPeriod - petBlinkSpan
+	if elapsed < start {
 		return 0
 	}
-	// 把 0.93..1 映射成 0..1..0 的三角波，保留 30% 高度：
-	// 完全压到零看起来像闭眼死掉，不是自然眨眼。
-	t := (p.phase - start) / (1 - start)
-	return (1 - abs(2*t-1)) * 0.7
+	t := float32(elapsed-start) / float32(petBlinkSpan)
+	// 三角波 0→1→0：闭合再睁开，不是突然消失。
+	return (1 - abs(2*t-1)) * 0.85
 }
 
 // bob 返回当前状态的身体位移（DIP）。
 //
-// 运行中轻微上下浮动，完成时弹跳一下；其他状态不动。
 // 位移作用在外层容器上（见 View），否则会被居中布局吃掉。
 func (p *Pet) bob() float32 {
+	// 小尺寸不位移：标题栏里几像素的上下抖动读起来像渲染故障。
+	if p.size < petDetailMinSize {
+		return 0
+	}
 	switch p.state {
 	case PetWorking:
 		// 正弦波：一个周期内上下各一次。幅度取身高的 4%：
 		// 1.5% 在 26px 标题栏里不到 1px，看不出在动。
 		return float32(sinTau(p.phase)) * p.size * 0.04
 	case PetHappy:
-		// 一次弹跳：前半个周期向上，随后回落。
-		if p.phase >= 0.5 {
-			return 0
-		}
-		return float32(sinTau(p.phase*2)) * p.size * 0.12
+		return p.happyBob()
 	}
 	return 0
+}
+
+// happyBob 返回完成庆祝的弹跳位移：三次逐渐减弱的跳跃，最后落回原位。
+//
+// 只跳一次显得敷衍，一直跳像卡住；递减的三次既有情绪又自然收尾。
+func (p *Pet) happyBob() float32 {
+	t := p.phase
+	if t < 0 || t >= 1 {
+		return 0
+	}
+	// |sin(3πt)| 在 0..1 内给出三个峰；线性衰减让后两次越来越轻。
+	decay := 1 - t
+	return float32(math.Abs(math.Sin(3*math.Pi*float64(t)))) * p.size * 0.10 * decay
 }
 
 // eyeOffset 返回单只眼睛的垂直偏移（DIP）；思考时两眼轻微错位，
@@ -166,39 +208,29 @@ func sinTau(phase float32) float64 {
 // View 绘制宠物。
 func (p *Pet) View(c *ui.Context, theme Theme) {
 	size := p.size
-	from, to := p.gradient(theme)
-
-	// 小尺寸（标题栏 26px）下渐变会失效，只剩内阴影的白色高光，
-	// 看起来像一块脏色。低于阈值时用纯色，保证任何尺寸都清晰。
-	const gradientMinSize float32 = 40
 
 	var body ui.Element
-	if size >= gradientMinSize {
+	if size >= petDetailMinSize {
+		from, to := p.gradient(theme)
 		body = ui.Box(c).Size(size, size).Radius(size*0.30).
 			Gradient(nrgba(from), nrgba(to), 145).
 			// 顶部内高光：让圆角矩形有体积感，而不是一块死色。
 			InsetShadow(0, 1, 2, 0, nrgba(color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0x30}))
 	} else {
+		// 小尺寸下渐变会失效，只剩内阴影的白色高光，看起来像一块脏色。
+		// 改用纯品牌色：状态靠眼睛形状与动作表达，不靠变色。
+		// 同一只宠物在不同状态下换颜色会显得像两个不同的东西。
 		body = ui.Box(c).Size(size, size).Radius(size * 0.30).
-			Background(nrgba(from))
+			Background(nrgba(theme.Accent))
 	}
 
 	// 眼睛尺寸：小尺寸下圆角会把 4px 的眼睛抗锯齿成一团糊，
 	// 因此用「更方的形状 + 更大的相对尺寸」保证清晰：
 	// 半径只取宽度的 35%，且最小 5px。
-	eyeW := size * 0.16
-	eyeH := size * 0.21 * (1 - p.blink*0.88)
-	gap := size * 0.22
-	const minEye float32 = 5
-	if eyeW < minEye {
-		eyeW = minEye
-	}
-	if eyeH < minEye {
-		eyeH = minEye
-	}
-	if gap < minEye {
-		gap = minEye
-	}
+	eyeW := max(size*0.16, 5)
+	openH := max(size*0.21, 5)
+	eyeH := p.eyeHeight()
+	gap := max(size*0.22, 5)
 	eyeRadius := eyeW * 0.35
 	eyeColor := nrgba(withAlpha(theme.Background, 0xFF))
 
@@ -218,8 +250,8 @@ func (p *Pet) View(c *ui.Context, theme Theme) {
 					for i := 0; i < 2; i++ {
 						eye := ui.Box(c).Size(eyeW, eyeH).Radius(eyeRadius).Background(eyeColor)
 						if p.state == PetHappy {
-							// 开心时眼睛压扁成弯条。
-							eye.Size(eyeW*1.15, eyeH*0.42)
+							// 开心时眼睛压扁成弯条，不跟随眨眼高度。
+							eye.Size(eyeW*1.15, openH*0.42)
 						} else {
 							// 思考时两眼轻微上下错位，像在打量。
 							eye.Translate(0, p.eyeOffset(i))
@@ -231,7 +263,30 @@ func (p *Pet) View(c *ui.Context, theme Theme) {
 	})
 }
 
-// gradient 返回当前状态的身体渐变色。
+// eyeHeight 返回当前状态下的眼睛高度（DIP）。
+//
+// 26px 标题栏里没有渐变、位移也读不出来，眼睛形状是唯一能表达状态的信号：
+// 运行中轻微“呼吸”地变窄，思考时眯起，完成时压成笑眼。
+func (p *Pet) eyeHeight() float32 {
+	open := max(p.size*0.21, 5)
+	h := open * (1 - p.blink*0.85)
+	switch p.state {
+	case PetWorking:
+		// 0.55..1.0 的呼吸：34px 下约 3.2px 变化，能在像素上读出来。
+		// 幅度再小就会被抗锯齿抹平，看起来和空闲一样。
+		pulse := float32(0.5 + 0.5*sinTau(p.phase))
+		h *= 0.55 + 0.45*pulse
+	case PetThinking:
+		// 眯眼：像人在专注思考。错位在 26px 下不足 1px，靠它区分不出来。
+		h *= 0.55
+	case PetHappy:
+		// 笑眼：压成弯条。
+		h = open * 0.42
+	}
+	return max(h, 1.5)
+}
+
+// gradient 返回当前状态的身体渐变色（大尺寸使用）。
 func (p *Pet) gradient(theme Theme) (from, to color.NRGBA) {
 	switch p.state {
 	case PetWorking:
@@ -246,6 +301,12 @@ func (p *Pet) gradient(theme Theme) (from, to color.NRGBA) {
 	// 空闲：品牌紫到淡蓝紫，最接近 TUI 的观感。
 	return theme.Accent, blend(theme.Accent, hex("#A7C1FA"), 0.75)
 }
+
+// solid 返回当前状态的纯色（小尺寸使用）。
+//
+// 所有状态共用品牌色：变色会让同一只宠物看起来像不同的东西，
+// 状态改由眼睛形状与动作表达。
+func (p *Pet) solid(theme Theme) color.NRGBA { return theme.Accent }
 
 // abs 返回绝对值。
 func abs(v float32) float32 {
