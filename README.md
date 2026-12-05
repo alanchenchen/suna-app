@@ -74,7 +74,7 @@ The window opens on the conversation. The first message creates the session, so 
 - **Long tasks** — switch to another chat and keep going, add a note mid-turn, or stop it. Finished turns show how long they took.
 - **Models** — switch with the control left of the input. Providers, models and reasoning live under **Settings → Models**.
 
-Settings → Advanced holds the collapsed options: action approvals, workspace boundary, memory, Skills, MCP and image attachments. Everyday chats rarely need any of it.
+**Settings → General** holds the language, the workspace boundary, image attachments and versions. **Settings → Advanced** holds action approvals, memory, Skills and MCP servers. Everyday chats rarely need any of it.
 
 ## Data and uninstalling
 
@@ -120,7 +120,7 @@ Yes. Both talk to the same daemon and read the same `~/.suna`. Closing the App d
 <details>
 <summary><b>What's the little robot?</b></summary>
 
-A status indicator. It blinks when idle, bobs while a task runs, alternates its eyes while thinking, and bounces when a turn finishes. With Reduce Motion enabled, or while the window is in the background, it holds still.
+A status indicator. It blinks when idle, narrows its eyes while thinking, breathes while a task runs, and smiles when a turn finishes. With Reduce Motion enabled, or while the window is in the background, it holds still.
 </details>
 
 <details>
