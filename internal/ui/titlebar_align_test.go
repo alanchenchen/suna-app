@@ -7,20 +7,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 标题栏内容要对齐原生窗口控件，而不是对齐整行。
+// 标题栏内容要对齐原生窗口控件的中心。
 //
-// 不同 macOS 版本的红绿灯占高不同：bar.Height 小于设计高度时，
-// 若仍按整行居中，宠物会比红绿灯低一截。
+// bar.Height 是控件所在那条带的高度，控件中心在它的中点；
+// bar.Bottom 只是控件下边缘，拿它当中心会把内容顶得比控件高。
 func TestTitleBarContentAlignsWithNativeControls(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		bar  ui.TitleBar
 	}{
-		// 红绿灯占满设计高度：内容居中于整行。
+		// 控件带占满设计高度。
 		{"full height", ui.TitleBar{Height: 60, Left: 77, Bottom: 38}},
-		// 红绿灯比设计高度矮：内容必须上移，与红绿灯同高。
-		{"shorter controls", ui.TitleBar{Height: 41, Left: 77, Bottom: 26}},
-		{"much shorter", ui.TitleBar{Height: 28, Left: 77, Bottom: 20}},
+		// 控件带比设计高度矮：内容必须上移，与控件带同中心。
+		{"shorter strip", ui.TitleBar{Height: 58, Left: 77, Bottom: 35}},
+		{"much shorter", ui.TitleBar{Height: 41, Left: 77, Bottom: 26}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _ := connectFake(t)
@@ -40,12 +40,11 @@ func TestTitleBarContentAlignsWithNativeControls(t *testing.T) {
 				t.Fatalf("settings button not found: %q", tt.Texts())
 			}
 			center := r.Y + r.H/2
-			// 控件中心是下边缘的一半（Bottom 包含控件高度与上下留白）。
-			want := tc.bar.Bottom / 2
+			want := tc.bar.Height / 2
 			// 允许按钮自身内边距带来的偏差。
 			if diff := center - want; diff > 6 || diff < -6 {
-				t.Fatalf("title bar content center = %.1f, want about %.1f (controls bottom %.1f)",
-					center, want, tc.bar.Bottom)
+				t.Fatalf("title bar content center = %.1f, want about %.1f (controls strip %.1f)",
+					center, want, tc.bar.Height)
 			}
 		})
 	}
