@@ -29,6 +29,17 @@ type processHeading struct {
 	mono bool
 }
 
+// processLead 是行首的视觉标记。
+//
+// 展开的分组里父行已经表明了类别，成员行再画一遍图标只会重复；
+// 但成员行仍需要状态信号，所以用染色竖线代替图标。
+type processLead uint8
+
+const (
+	leadIcon processLead = iota // 类别图标（顶层行）
+	leadBar                     // 状态竖线（分组成员行）
+)
+
 func (h processHeading) label() string {
 	label := h.title
 	if len(h.delta) > 0 {
@@ -68,13 +79,11 @@ func (v *TimelineView) processRow(c *ui.Context, theme Theme, id string, categor
 }
 
 func processHeadingRow(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func()) ui.Element {
-	return processHeadingRowWithIcon(c, theme, category, heading, ink, expanded, toggle, true)
+	return processHeadingRowWithIcon(c, theme, category, heading, ink, expanded, toggle, leadIcon)
 }
 
-// processHeadingRowWithIcon 的 showIcon 为 false 时不画图标。
-//
-// 展开的分组里，父行已经表明了类别，子行再画一遍图标只会重复。
-func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func(), showIcon bool) ui.Element {
+// processHeadingRowWithIcon 按 lead 决定行首标记。
+func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func(), lead processLead) ui.Element {
 	var row ui.Element
 	if toggle == nil {
 		row = ui.Row(c)
@@ -85,12 +94,7 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 		}
 	}
 	row.AlignSelf(ui.Start).MaxWidthPercent(100).Justify(ui.Start).AlignItems(ui.Center).Gap(7).Padding(2, 4, 2, 0).Children(func() {
-		if showIcon {
-			processIcon(c, category, ink)
-		} else {
-			// 不画图标时留出同宽空位，让分组内的文字对齐。
-			ui.Box(c).Role(ui.RoleNone).Size(15, 15).Shrink(0)
-		}
+		processLeadMark(c, category, ink, lead)
 		processHeadingText(c, heading.title, metaFontSize, theme.TextMuted, heading.mono).Shrink(3)
 		for _, tag := range heading.delta {
 			tint := theme.Success
@@ -102,7 +106,8 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 				Padding(0, 3).Radius(3).Background(nrgba(mix(theme.Surface, tint, 0.12)))
 		}
 		if heading.state != "" {
-			processHeadingText(c, heading.state, hintFontSize, ink, false)
+			// 状态是语义信息，不能被标题的省略号吃掉：不参与收缩。
+			ui.Text(c, heading.state).SingleLine().Shrink(0).FontSize(hintFontSize).TextColor(nrgba(ink))
 		}
 		if heading.elapsed != "" {
 			// 耗时独立排版，不与状态共用省略号；窄窗优先收缩较长的操作名称。
@@ -124,10 +129,25 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 	return row
 }
 
+// processLeadMark 绘制行首标记，宽度固定为图标宽，保证同组各行左缘对齐。
+func processLeadMark(c *ui.Context, category processCategory, ink color.NRGBA, lead processLead) {
+	switch lead {
+	case leadIcon:
+		processIcon(c, category, ink)
+	case leadBar:
+		// 竖线随行高拉伸，2px 宽、居中于图标列；颜色来自状态。
+		ui.Box(c).Role(ui.RoleNone).Width(15).Shrink(0).AlignSelf(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y, W: 2, H: r.H}, nrgba(ink), 1)
+		})
+	}
+}
+
 func processHeadingText(c *ui.Context, text string, size float32, ink color.NRGBA, mono bool) ui.Element {
 	el := ui.Text(c, text).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).FontSize(size).TextColor(nrgba(ink))
 	if mono {
-		el.Font("monospace")
+		// 分组内的命令保头保尾：连续同类命令的差异往往在后半段，
+		// 尾部省略后每行看起来都一样。
+		el.Font("monospace").TruncateMiddle()
 	}
 	return el
 }
@@ -218,15 +238,65 @@ func (v *TimelineView) toolRow(c *ui.Context, theme Theme, row Row) {
 		v.processRow(c, theme, first.ID, category, heading, statusColor(theme, status), details)
 		return
 	}
-	heading := processHeading{title: msg.ToolSteps(strconv.Itoa(len(tools)), category.label(locale))}
-	if status != timeline.ToolDone {
+	heading := processHeading{title: groupHeading(locale, msg, category, tools)}
+	// 只有「需要你动手」或「正在进行」才占状态位：失败与拒绝已经由标题里的计数说明，
+	// 再写一遍「失败」是重复，整组染色也会让一条异常看起来像全组都废了。
+	switch status {
+	case timeline.ToolGuard, timeline.ToolRunning:
 		heading.state = processStatus(msg, status)
 	}
-	v.processRow(c, theme, first.ID, category, heading, statusColor(theme, status), func() {
+	ink := theme.TextMuted
+	if status == timeline.ToolGuard || status == timeline.ToolRunning {
+		ink = statusColor(theme, status)
+	}
+	v.processRow(c, theme, first.ID, category, heading, ink, func() {
 		for _, tool := range tools {
 			toolDetail(c, theme, tool)
 		}
 	})
+}
+
+// groupHeading 只描述这组是什么、有没有需要处理的事，不替成员表态。
+//
+// 一条被拒不代表整组都失败，所以异常单独计数；全成功时只给构成，和折叠前的观感一致。
+func groupHeading(locale string, msg locales.Messages, category processCategory, tools []*timeline.Entry) string {
+	title := groupCount(locale, msg, category, len(tools))
+	var rejected, failed int
+	for _, tool := range tools {
+		switch tool.ToolStatus {
+		case timeline.ToolRejected:
+			rejected++
+		case timeline.ToolFailed:
+			failed++
+		}
+	}
+	if rejected > 0 {
+		title += " · " + msg.ToolGroupRejected(rejected)
+	}
+	if failed > 0 {
+		title += " · " + msg.ToolGroupFailed(failed)
+	}
+	return title
+}
+
+// groupCount 按类别给出成员数量，不重复说「步骤」和类别名。
+func groupCount(locale string, msg locales.Messages, category processCategory, count int) string {
+	switch category {
+	case processCommands:
+		return msg.ToolGroupCommands(count)
+	case processFiles:
+		return msg.ToolGroupFiles(count)
+	case processFilesystem:
+		return msg.ToolGroupFilesystem(count)
+	case processSearch:
+		return msg.ToolGroupSearch(count)
+	case processNetwork:
+		return msg.ToolGroupNetwork(count)
+	case processExtensions:
+		return msg.ToolGroupExtensions(count)
+	default:
+		return msg.ToolSteps(count, category.label(locale))
+	}
 }
 
 func (v *TimelineView) skillRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
@@ -263,14 +333,25 @@ func toolHeading(c *ui.Context, tool *timeline.Entry) processHeading {
 	locale := c.Locale()
 	msg := locales.In(locale)
 	title := toolOperation(locale, tool)
-	if target := toolTarget(tool); target != "" {
-		title += " · " + target
+	if detail := toolDetailLabel(tool); detail != "" {
+		title += " · " + detail
 	}
 	// 搜索匹配数与 HTTP 状态码是结果本身，放主行；展开看不到更多。
 	for _, badge := range toolResultBadges(msg, tool) {
 		title += " · " + badge
 	}
 	return processHeading{title: title, state: processStatus(msg, tool.ToolStatus), elapsed: toolElapsed(c, msg, tool), delta: fileDeltaTags(tool)}
+}
+
+// toolDetailLabel 返回操作名后面的说明。
+//
+// exec 没有天然目标，只有意图：Runtime 在 tool_start 公布了模型用用户语言写的一步意图，
+// 它比命令原文简短、比从命令里猜程序名准确。意图缺失时不补造，也不猜白名单。
+func toolDetailLabel(tool *timeline.Entry) string {
+	if tool.Tool == "exec" {
+		return tool.Intent
+	}
+	return toolTarget(tool)
 }
 
 // formatBytes 把字节数缩成 12B / 4.2KB / 1.1MB。
@@ -301,20 +382,30 @@ func toolResultBadges(msg locales.Messages, tool *timeline.Entry) []string {
 }
 
 func toolDetail(c *ui.Context, theme Theme, tool *timeline.Entry) {
+	msg := locales.In(c.Locale())
 	// 分组内的命令用原文做标题：每行都叫「运行命令」时分不清哪条是哪条。
 	// 完整命令已在标题里，不再重复一块。
 	if command := singleToolCommand(tool); command != "" {
 		ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
 			heading := toolHeading(c, tool)
 			heading.title, heading.mono = command, true
-			processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), heading, statusColor(theme, tool.ToolStatus), false, nil, false)
+			processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), heading, statusColor(theme, tool.ToolStatus), false, nil, leadBar)
+			if reason := tool.GuardReason; reason != "" {
+				processDetailText(c, theme, reason)
+			}
 		})
 		return
 	}
 	ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
-		// 分组标题已经表明了类别，子行不重复图标。
-		processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), toolHeading(c, tool), statusColor(theme, tool.ToolStatus), false, nil, false)
-		if feedback := toolFeedbackLines(locales.In(c.Locale()), tool); len(feedback) > 0 {
+		// 分组标题已经表明了类别，子行不重复图标，改用状态竖线。
+		processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), toolHeading(c, tool), statusColor(theme, tool.ToolStatus), false, nil, leadBar)
+		// 拒绝原因跟在出事的那一行后面，而不是让整组替它表态。
+		if reason := tool.GuardReason; reason != "" {
+			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
+				processDetailText(c, theme, reason)
+			})
+		}
+		if feedback := toolFeedbackLines(msg, tool); len(feedback) > 0 {
 			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
 				showToolFeedback(c, theme, feedback)
 			})
@@ -378,8 +469,9 @@ func singleToolCommand(tool *timeline.Entry) string {
 // showToolCommand 展示完整命令：monospace、自动换行、限高内滚。
 //
 // 不截断命令本身：用户展开就是要看真实内容。与 Guard 卡同一做法。
+// 必须显示滚动条：超过限高时内容仍在，但没有提示就会被误认为被截断。
 func showToolCommand(c *ui.Context, theme Theme, command string) {
-	ui.Scroll(c).FillWidth().MaxHeight(120).Focusable().Label(locales.ProcessRunCommand()).Children(func() {
+	ui.Scroll(c).FillWidth().MaxHeight(120).Scrollbars(true).Focusable().Label(locales.ProcessRunCommand()).Children(func() {
 		ui.Text(c, command).FillWidth().Font("monospace").FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
 	})
 }

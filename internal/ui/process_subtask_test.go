@@ -205,9 +205,15 @@ func TestProcessSubtaskChildrenOnlyShowSafeFlatSummaries(t *testing.T) {
 	v := NewTimelineView()
 	v.expanded[parent.ID] = true
 	tt := ui.NewTester(func(c *ui.Context) { v.toolRow(c, LightTheme(), BuildRows(entries)[0]) }, 460, 240)
-	for _, title := range []string{msg.ProcessReadFile() + " · notes.txt", msg.ProcessReadFile(), msg.ProcessRunCommand() + " · git", msg.ProcessCheckJob()} {
+	for _, title := range []string{msg.ProcessReadFile() + " · notes.txt", msg.ProcessReadFile(), msg.ProcessRunCommand(), msg.ProcessCheckJob()} {
 		decisionAccess(t, tt, ui.RoleText, title)
 	}
+	// intent 仍然只在通过安全过滤后才展示；这里子工具没有 intent，所以不出现说明位。
+	childIntent := newChild("intent", "exec", map[string]any{"command": "git --example <API_KEY>"})
+	childIntent.Intent = "Run the project tests"
+	entries = append(entries, childIntent)
+	tt.Frame()
+	decisionAccess(t, tt, ui.RoleText, msg.ProcessRunCommand()+" · Run the project tests")
 	for _, a := range tt.AccessAll() {
 		if a.Role == ui.RoleDisclosure && a.Name != msg.ProcessSubtask()+" · "+msg.ActionDone() {
 			t.Errorf("child tool should not be expandable: %+v", a)

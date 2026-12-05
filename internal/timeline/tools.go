@@ -1,7 +1,6 @@
 package timeline
 
 import (
-	"encoding/json"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
@@ -26,6 +25,7 @@ func (t *Timeline) handleToolStart(data []byte) {
 	parent, _ := parseSubtaskID(p.ID)
 	update := func(e *Entry) {
 		e.Tool, e.ToolParams = p.Tool, p.Params
+		e.Intent = safeIntent(p.Intent)
 		e.ToolStatus, e.ToolStartedAt, e.SubtaskParent = ToolRunning, now, parent
 	}
 	if e != nil {
@@ -47,14 +47,8 @@ func (t *Timeline) handleToolStart(data []byte) {
 }
 
 func (t *Timeline) handleToolGuard(data []byte) {
-	// 公开 wire 字段为 tool_call_id；App 的协议类型目前没有这个字段。
-	// TODO: 协议层同步后用 protocol.ToolGuardParams 代替本投影。
-	var p struct {
-		SessionID  string `json:"session_id"`
-		ToolCallID string `json:"tool_call_id"`
-		Decision   string `json:"decision"`
-	}
-	if json.Unmarshal(data, &p) != nil {
+	var p protocol.ToolGuardParams
+	if decode(data, &p) != nil {
 		return
 	}
 	t.mu.Lock()
@@ -68,7 +62,11 @@ func (t *Timeline) handleToolGuard(data []byte) {
 	}
 	// confirm 只表示需要确认。真正挂起必须等独立的 guard_confirm 通知。
 	if p.Decision == "reject" && (e.ToolStatus == ToolRunning || e.ToolStatus == ToolGuard || e.ToolStatus == ToolUnknown) {
-		t.updateEntry(e, func(e *Entry) { e.ToolStatus = ToolRejected })
+		reason := safeGuardReason(p.Reason)
+		t.updateEntry(e, func(e *Entry) {
+			e.ToolStatus = ToolRejected
+			e.GuardReason = reason
+		})
 	}
 }
 

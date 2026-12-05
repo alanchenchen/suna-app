@@ -93,7 +93,7 @@ func TestCatalogsInSync(t *testing.T) {
 // 带占位符的消息必须正确插值。
 func TestCatalogPlaceholders(t *testing.T) {
 	en := locales.In(LangEnglish)
-	got := en.ToolSteps("3", "readfile")
+	got := en.ToolSteps(3, "readfile")
 	if got == "" {
 		t.Fatal("ToolSteps is empty")
 	}

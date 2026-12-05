@@ -76,6 +76,12 @@ type Entry struct {
 	Tool       string
 	ToolParams map[string]any
 	ToolStatus ToolStatus
+	// Intent 是 Runtime 在 tool_start 公布的面向用户的一步意图，模型用用户语言书写。
+	// 可能为空：模型未提供时不补造，UI 退回操作名。
+	Intent string
+	// GuardReason 是 Runtime 拒绝该工具时给出的原因原文（自由文本，可能含路径）。
+	// 只在 ToolRejected 时可信；空值表示 Runtime 未提供，不猜。
+	GuardReason string
 	// ToolFeedback 是实时结果元数据的安全投影；快照没有这些字段。
 	ToolFeedback  ToolFeedback
 	ToolStartedAt time.Time

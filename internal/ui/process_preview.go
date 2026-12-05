@@ -7,40 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// 只识别首个普通词中的已知执行程序，不解析 shell、不寻找包装器后的程序，
-// 也不回显路径、参数、环境变量或命令中的其它词。
-func safeCommandExecutable(command string) string {
-	const maxPrefix = 65 // 最多读取 64 字节的候选词和一个分隔符。
-	complete := len(command) <= maxPrefix
-	command = strings.TrimLeft(command[:min(len(command), maxPrefix)], " \t")
-	if i := strings.IndexAny(command, " \t"); i >= 0 {
-		command = command[:i]
-	} else if !complete || len(command) == maxPrefix {
-		return ""
-	}
-	// 只识别常见系统前缀，不把任意路径的叶名误当作已知程序。
-	for _, prefix := range []string{"/usr/bin/", "/bin/", "/usr/local/bin/", "/opt/homebrew/bin/"} {
-		if rest, ok := strings.CutPrefix(command, prefix); ok {
-			command = rest
-			break
-		}
-	}
-	if strings.IndexFunc(command, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
-		return ""
-	}
-	if name := strings.ToLower(command); strings.HasSuffix(name, ".exe") {
-		// Windows 的裸执行文件名；仍须命中同一份白名单。
-		command = strings.TrimSuffix(name, ".exe")
-	}
-	switch command {
-	case "git", "go", "python", "python3", "node", "npm", "pnpm", "yarn", "cargo", "make",
-		"ls", "pwd", "find", "cat", "head", "tail", "wc", "grep", "rg", "sed", "awk", "echo", "printf",
-		"curl", "wget", "tar", "zip", "unzip", "docker", "kubectl", "ffmpeg", "magick", "jq":
-		return command
-	}
-	return ""
-}
-
 func processMCPNames(id string) (server, tool string, ok bool) {
 	name, prefix := strings.CutPrefix(id, "mcp__")
 	server, tool, separated := strings.Cut(name, "__")

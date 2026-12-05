@@ -63,8 +63,8 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 func subtaskChildRow(c *ui.Context, theme Theme, child *timeline.Entry) {
 	// 子工具保持平铺，只展示操作、安全目标及状态，不展开参数、反馈或结果。
 	title := toolOperation(c.Locale(), child)
-	if target := toolTarget(child); target != "" && !opaqueProcessText(target) && !sensitiveSubtaskText(target) {
-		title += " · " + target
+	if detail := toolDetailLabel(child); detail != "" && !opaqueProcessText(detail) && !sensitiveSubtaskText(detail) {
+		title += " · " + detail
 	}
 	heading := processHeading{title: title, state: processStatus(locales.In(c.Locale()), child.ToolStatus)}
 	ui.Column(c).Key(child.ID).FillWidth().Children(func() {

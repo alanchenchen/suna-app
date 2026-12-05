@@ -359,8 +359,10 @@ type ToolEndParams struct {
 
 // ToolGuardParams 是 agent.tool_guard 的 payload。
 type ToolGuardParams struct {
-	SessionID     string `json:"session_id,omitempty"`
-	ID            string `json:"id"`
+	SessionID string `json:"session_id,omitempty"`
+	ID        string `json:"id"`
+	// ToolCallID 是被审批的工具调用 ID；公开 wire 用它关联时间线上的工具行。
+	ToolCallID    string `json:"tool_call_id,omitempty"`
 	Tool          string `json:"tool"`
 	ReadOnly      bool   `json:"readonly"`
 	Decision      string `json:"decision"`

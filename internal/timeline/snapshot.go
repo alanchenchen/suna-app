@@ -78,6 +78,7 @@ func (t *Timeline) restoreMessage(index int, message protocol.SnapshotMessage) {
 				Kind:          KindTool,
 				Tool:          call.Name,
 				ToolParams:    args,
+				Intent:        safeIntent(call.Intent),
 				SubtaskParent: parent,
 				// 声明不代表已执行，等有 tool 结果时再覆盖未知状态。
 				ToolStatus: ToolUnknown,
@@ -88,6 +89,7 @@ func (t *Timeline) restoreMessage(index int, message protocol.SnapshotMessage) {
 				ID:         snapshotID("observed:"+strconv.Itoa(index), j, ""),
 				Kind:       KindTool,
 				Tool:       label.Name,
+				Intent:     safeIntent(label.Intent),
 				ToolStatus: toolStatusFromSnapshot(label.Status),
 			})
 		}

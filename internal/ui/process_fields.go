@@ -159,12 +159,6 @@ func toolTarget(tool *timeline.Entry) string {
 	p := tool.ToolParams
 	path, _ := p["path"].(string)
 	switch tool.Tool {
-	case "exec":
-		switch execOperation(tool) {
-		case "run", "background":
-			command, _ := p["command"].(string)
-			return safeCommandExecutable(command)
-		}
 	case "readfile", "listdir", "writefile", "editfile", "search":
 		return localTargetName(path)
 	case "read_image":

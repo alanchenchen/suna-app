@@ -11,42 +11,36 @@ import (
 )
 
 func TestProcessCommandPreviewOnlyShowsKnownExecutable(t *testing.T) {
-	for _, tc := range []struct {
-		command string
-		want    string
-	}{
-		{"  /usr/bin/git --example <API_KEY>", "git"},
-		{"python3\t/path/to/private data", "python3"},
-		{"GIT.EXE <API_KEY>", "git"},
-		{"Kubectl.exe <API_KEY>", ""},
-		{"env EXAMPLE=<API_KEY> git", ""},
-		{"'/usr/bin/git' <API_KEY>", ""},
-		{"./git <API_KEY>", ""},
-		{"git;other", ""},
-		{"git\nother", ""},
-		{"unlisted-example <API_KEY>", ""},
-		{strings.Repeat("x", 200), ""},
-		{strings.Repeat(" ", 62) + "git-more", ""},
-		{"git " + strings.Repeat("x", 200), "git"},
-	} {
-		if got := safeCommandExecutable(tc.command); got != tc.want {
-			t.Errorf("safeCommandExecutable(%q) = %q, want %q", tc.command, got, tc.want)
-		}
-	}
 	msg := locales.In("en")
-	entry := &timeline.Entry{ID: "command", Tool: "exec", ToolStatus: timeline.ToolRunning,
-		ToolParams: map[string]any{"action": "run", "background": true, "command": "git --example <API_KEY>", "env": map[string]any{"EXAMPLE": "private data"}}}
+	// exec 不再从命令里猜程序名：标题的说明位改为 Runtime 公布的 intent。
+	// intent 缺失时只显示操作名，不补造。
+	run := &timeline.Entry{ID: "command", Tool: "exec", ToolStatus: timeline.ToolRunning,
+		ToolParams: map[string]any{"action": "run", "command": "git --example <API_KEY>"}}
 	v := NewTimelineView()
 	tt := ui.NewTester(func(c *ui.Context) {
+		v.toolRow(c, LightTheme(), Row{category: processCommands, Tools: []*timeline.Entry{run}})
+	}, 400, 140)
+	// 前台 exec 可展开看完整命令，所以标题在 disclosure 的可访问名里。
+	decisionAccess(t, tt, ui.RoleDisclosure, msg.ProcessRunCommand()+" · "+msg.PhaseExecuting())
+
+	run.Intent = "Run the project tests"
+	tt.Frame()
+	decisionAccess(t, tt, ui.RoleDisclosure, msg.ProcessRunCommand()+" · Run the project tests · "+msg.PhaseExecuting())
+
+	// 后台、轮询与停止同样展示 intent：intent 描述的是这次调用要干什么，
+	// 与前台/后台无关；操作名已经说清了动作类型，两者不冲突。
+	entry := &timeline.Entry{ID: "command", Tool: "exec", ToolStatus: timeline.ToolRunning, Intent: "Run the project tests",
+		ToolParams: map[string]any{"action": "run", "background": true, "command": "git --example <API_KEY>", "env": map[string]any{"EXAMPLE": "private data"}}}
+	tt2 := ui.NewTester(func(c *ui.Context) {
 		v.toolRow(c, LightTheme(), Row{category: processCommands, Tools: []*timeline.Entry{entry}})
 	}, 400, 140)
-	assertProcessPlainRow(t, tt, msg.ProcessBackgroundCommand()+" · git", msg.PhaseExecuting())
+	assertProcessPlainRow(t, tt2, msg.ProcessBackgroundCommand()+" · Run the project tests", msg.PhaseExecuting())
 	entry.ToolParams["action"] = "status"
-	tt.Frame()
-	assertProcessPlainRow(t, tt, msg.ProcessCheckJob(), msg.PhaseExecuting())
+	tt2.Frame()
+	assertProcessPlainRow(t, tt2, msg.ProcessCheckJob()+" · Run the project tests", msg.PhaseExecuting())
 	entry.ToolParams["action"] = "stop"
-	tt.Frame()
-	assertProcessPlainRow(t, tt, msg.ProcessStopJob(), msg.PhaseExecuting())
+	tt2.Frame()
+	assertProcessPlainRow(t, tt2, msg.ProcessStopJob()+" · Run the project tests", msg.PhaseExecuting())
 }
 
 func TestProcessMCPNamesRenderOnlyValidatedIdentityAndState(t *testing.T) {

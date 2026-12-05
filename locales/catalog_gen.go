@@ -574,16 +574,94 @@ func (msgs Messages) ReasoningThinking() string {
 	return Catalog.Format(msgs.locale, "reasoningThinking", nil)
 }
 
-// ToolSteps says "{count} steps · {summary}"
+// ToolSteps says "{count, plural, one {# step} other {# steps}} · {summary}"
 // in the language the app shows.
-func ToolSteps(count string, summary string) string {
-	return In(i18n.Locale()).ToolSteps(count, summary)
+func ToolSteps(count int, summary string) string { return In(i18n.Locale()).ToolSteps(count, summary) }
+
+// ToolSteps says "{count, plural, one {# step} other {# steps}} · {summary}"
+// in the language of msgs.
+func (msgs Messages) ToolSteps(count int, summary string) string {
+	return Catalog.Format(msgs.locale, "toolSteps", map[string]any{"count": count, "summary": summary})
 }
 
-// ToolSteps says "{count} steps · {summary}"
+// ToolGroupCommands says "{count, plural, one {# command} other {# commands}}"
+// in the language the app shows.
+func ToolGroupCommands(count int) string { return In(i18n.Locale()).ToolGroupCommands(count) }
+
+// ToolGroupCommands says "{count, plural, one {# command} other {# commands}}"
 // in the language of msgs.
-func (msgs Messages) ToolSteps(count string, summary string) string {
-	return Catalog.Format(msgs.locale, "toolSteps", map[string]any{"count": count, "summary": summary})
+func (msgs Messages) ToolGroupCommands(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupCommands", map[string]any{"count": count})
+}
+
+// ToolGroupFiles says "{count, plural, one {# file} other {# files}}"
+// in the language the app shows.
+func ToolGroupFiles(count int) string { return In(i18n.Locale()).ToolGroupFiles(count) }
+
+// ToolGroupFiles says "{count, plural, one {# file} other {# files}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupFiles(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupFiles", map[string]any{"count": count})
+}
+
+// ToolGroupFilesystem says "{count, plural, one {# path operation} other {# path operations}}"
+// in the language the app shows.
+func ToolGroupFilesystem(count int) string { return In(i18n.Locale()).ToolGroupFilesystem(count) }
+
+// ToolGroupFilesystem says "{count, plural, one {# path operation} other {# path operations}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupFilesystem(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupFilesystem", map[string]any{"count": count})
+}
+
+// ToolGroupSearch says "{count, plural, one {# search} other {# searches}}"
+// in the language the app shows.
+func ToolGroupSearch(count int) string { return In(i18n.Locale()).ToolGroupSearch(count) }
+
+// ToolGroupSearch says "{count, plural, one {# search} other {# searches}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupSearch(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupSearch", map[string]any{"count": count})
+}
+
+// ToolGroupNetwork says "{count, plural, one {# request} other {# requests}}"
+// in the language the app shows.
+func ToolGroupNetwork(count int) string { return In(i18n.Locale()).ToolGroupNetwork(count) }
+
+// ToolGroupNetwork says "{count, plural, one {# request} other {# requests}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupNetwork(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupNetwork", map[string]any{"count": count})
+}
+
+// ToolGroupExtensions says "{count, plural, one {# MCP call} other {# MCP calls}}"
+// in the language the app shows.
+func ToolGroupExtensions(count int) string { return In(i18n.Locale()).ToolGroupExtensions(count) }
+
+// ToolGroupExtensions says "{count, plural, one {# MCP call} other {# MCP calls}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupExtensions(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupExtensions", map[string]any{"count": count})
+}
+
+// ToolGroupRejected says "{count, plural, one {# rejected} other {# rejected}}"
+// in the language the app shows.
+func ToolGroupRejected(count int) string { return In(i18n.Locale()).ToolGroupRejected(count) }
+
+// ToolGroupRejected says "{count, plural, one {# rejected} other {# rejected}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupRejected(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupRejected", map[string]any{"count": count})
+}
+
+// ToolGroupFailed says "{count, plural, one {# failed} other {# failed}}"
+// in the language the app shows.
+func ToolGroupFailed(count int) string { return In(i18n.Locale()).ToolGroupFailed(count) }
+
+// ToolGroupFailed says "{count, plural, one {# failed} other {# failed}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupFailed(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupFailed", map[string]any{"count": count})
 }
 
 // ToolGuardWaiting says "Waiting for approval"

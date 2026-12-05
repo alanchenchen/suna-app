@@ -59,7 +59,7 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	}
 	msg := locales.In("en")
 	// 单条前台 exec 现在可展开看完整命令，所以多一个 disclosure。
-	wantOrder := []string{msg.ProcessReasoningDone(), msg.ToolSteps("2", msg.ProcessCommands()),
+	wantOrder := []string{msg.ProcessReasoningDone(), msg.ToolGroupCommands(2),
 		msg.ProcessRunCommand() + " · " + msg.ActionDone(), msg.ProcessSubtask() + " · " + msg.ActionDone()}
 	tester.Frame()
 	tester.Advance(time.Second)
@@ -92,7 +92,7 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 		decisionAccess(t, tester, ui.RoleText, text)
 	}
 	// 展开命令分组和子任务；单条 exec 的完整命令默认收起，不在这里展开。
-	for _, want := range []string{msg.ToolSteps("2", msg.ProcessCommands()), msg.ProcessSubtask() + " · " + msg.ActionDone()} {
+	for _, want := range []string{msg.ToolGroupCommands(2), msg.ProcessSubtask() + " · " + msg.ActionDone()} {
 		d := decisionAccess(t, tester, ui.RoleDisclosure, want)
 		if err := tester.Click(d.Name); err != nil {
 			t.Fatal(err)
@@ -279,20 +279,49 @@ func TestProcessGroupedToolLabelSummarizesProgress(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		v.toolRow(c, LightTheme(), BuildRows([]*timeline.Entry{first, second})[0])
 	}, 400, 120)
-	prefix := msg.ToolSteps("2", msg.ProcessCommands())
+	prefix := msg.ToolGroupCommands(2)
 	for _, check := range []struct {
 		status timeline.ToolStatus
 		label  string
 	}{
 		{timeline.ToolRunning, prefix + " · " + msg.PhaseExecuting()},
 		{timeline.ToolGuard, prefix + " · " + msg.ToolGuardWaiting()},
-		{timeline.ToolFailed, prefix + " · " + msg.ProcessFailed()},
+		// 失败与拒绝不再占状态位，改在标题里计数。
+		{timeline.ToolFailed, prefix + " · " + msg.ToolGroupFailed(1)},
 		{timeline.ToolDone, prefix},
 	} {
 		second.ToolStatus = check.status
 		tt.Frame()
 		if d := decisionAccess(t, tt, ui.RoleDisclosure, check.label); d.Expanded {
 			t.Fatalf("unexpected detail in collapsed group: %+v", d)
+		}
+	}
+}
+
+// 一条被拒不代表整组都失败：标题只说构成与异常计数，成员行各自表态。
+func TestProcessGroupedRejectionIsCountedNotPainted(t *testing.T) {
+	msg := locales.In("en")
+	rejected := &timeline.Entry{ID: "rejected", Kind: timeline.KindTool, Tool: "exec", ToolStatus: timeline.ToolRejected,
+		ToolParams: map[string]any{"command": "ps -Ao pid"}, GuardReason: "workspace path outside"}
+	ok := &timeline.Entry{ID: "ok", Kind: timeline.KindTool, Tool: "exec", ToolStatus: timeline.ToolDone,
+		ToolParams: map[string]any{"command": "brew services list"}}
+	v := NewTimelineView()
+	v.expanded["rejected"] = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		v.toolRow(c, LightTheme(), BuildRows([]*timeline.Entry{rejected, ok})[0])
+	}, 640, 240)
+	// 组标题报出异常数量，但不把整组写成「已拒绝」或染成失败色。
+	d := decisionAccess(t, tt, ui.RoleDisclosure, msg.ToolGroupCommands(2)+" · "+msg.ToolGroupRejected(1))
+	if !d.Expanded {
+		t.Fatal("group should be expanded")
+	}
+	// 成员行保留自己的状态与原因。
+	decisionAccess(t, tt, ui.RoleText, msg.ProcessRejected())
+	decisionAccess(t, tt, ui.RoleText, "workspace path outside")
+	decisionAccess(t, tt, ui.RoleText, msg.ActionDone())
+	for _, text := range tt.Texts() {
+		if strings.Contains(text, msg.ToolGroupCommands(2)+" · "+msg.ProcessRejected()) {
+			t.Fatalf("group title repeated a member status: %q", text)
 		}
 	}
 }
