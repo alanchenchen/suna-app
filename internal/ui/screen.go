@@ -196,8 +196,18 @@ func petStateFor(staged bool, current PetState, celebratedRun string, run *timel
 // titleBar 将原生窗口控件、会话和设置操作放在同一行。
 func (s *Screen) titleBar(c *ui.Context, theme Theme) {
 	bar := c.TitleBar()
-	ui.Row(c).FillWidth().Height(max(titleBarHeight, bar.Height)).Shrink(0).
-		Padding(0, bar.Right+16, 0, bar.Left+16).DragWindow().
+	// 内容要对齐原生控件的中心，不是对齐整行。
+	//
+	// bar.Bottom 是红绿灯的下边缘（MyGo 用它告诉客户端控件占到哪里）。
+	// 行被撑到设计高度后，若按整行居中，内容会比红绿灯低一截；
+	// 用底部内边距把内容压回控件所在的那一段。
+	height := max(titleBarHeight, bar.Bottom)
+	var bottomPad float32
+	if bar.Bottom > 0 && bar.Bottom < height {
+		bottomPad = height - bar.Bottom
+	}
+	ui.Row(c).FillWidth().Height(height).Shrink(0).
+		Padding(0, bar.Right+16, bottomPad, bar.Left+16).DragWindow().
 		AlignItems(ui.Center).Gap(10).
 		BorderWidth(0, 0, 1, 0).BorderColor(nrgba(theme.Border)).Children(func() {
 		msg := locales.In(c.Locale())
