@@ -86,6 +86,12 @@ func (s *Settings) Close() {
 	}
 }
 
+// settingsListMaxHeight 是设置页里单个资源列表（Skill / MCP / 记忆）的高度上限。
+//
+// 不限高时，几十个 Skill 会把 MCP 和记忆推到屏幕外，用户只能在外层页面里
+// 滚很久。限高后每块都在自己的区域内滚，三块都能一眼看到。
+const settingsListMaxHeight float32 = 240
+
 // View 绘制设置窗口。连接和 config.state 更新由 App 持有，因此每帧只读一份快照。
 func (s *Settings) View(c *ui.Context) {
 	c.SetTheme(mygoTheme(s.theme))
@@ -364,6 +370,9 @@ func (s *Settings) resourceError(c *ui.Context, theme Theme, index int, label st
 }
 
 // skillsSection 绘制 Skill 列表与开关。
+//
+// 列表限高内滚：Skill 可以多到几十个，不限高会把 MCP 和记忆推出屏幕，
+// 用户只能在外层页面里滚很久。滚动条常显，否则看不出这里还能滚。
 func (s *Settings) skillsSection(c *ui.Context, theme Theme) {
 	skills := s.app.Skills()
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -372,28 +381,33 @@ func (s *Settings) skillsSection(c *ui.Context, theme Theme) {
 			ui.Text(c, locales.SettingsNoSkills()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
 			return
 		}
-		for _, skill := range skills {
-			item := skill
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, item.Name).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
-					if item.Description != "" {
-						ui.Text(c, item.Description).FontSize(11).TextColor(nrgba(theme.TextFaint))
-					}
-				})
-				if !item.CanToggle {
-					ui.Text(c, locales.SettingsCannotToggle()).FontSize(11).TextColor(nrgba(theme.TextFaint))
-					return
-				}
-				label := locales.ActionEnable()
-				if item.Enabled {
-					label = locales.ActionDisable()
-				}
-				if quietTextAction(c, theme, label, !s.busy).Clicked() {
-					s.toggleSkill(item)
+		ui.Scroll(c).FillWidth().MaxHeight(settingsListMaxHeight).Scrollbars(true).
+			Focusable().Label(locales.SettingsSkillSection()).Children(func() {
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				for _, skill := range skills {
+					item := skill
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Grow(1).Gap(2).Children(func() {
+							ui.Text(c, item.Name).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
+							if item.Description != "" {
+								ui.Text(c, item.Description).FontSize(11).TextColor(nrgba(theme.TextFaint))
+							}
+						})
+						if !item.CanToggle {
+							ui.Text(c, locales.SettingsCannotToggle()).FontSize(11).TextColor(nrgba(theme.TextFaint))
+							return
+						}
+						label := locales.ActionEnable()
+						if item.Enabled {
+							label = locales.ActionDisable()
+						}
+						if quietTextAction(c, theme, label, !s.busy).Clicked() {
+							s.toggleSkill(item)
+						}
+					})
 				}
 			})
-		}
+		})
 	})
 }
 
@@ -417,36 +431,42 @@ func (s *Settings) mcpSection(c *ui.Context, theme Theme) {
 			ui.Text(c, locales.SettingsNoMCP()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
 			return
 		}
-		for _, server := range servers {
-			item := server
-			pending := s.mcpPending[item.Name]
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, item.Name).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
-					state := mcpStateLabel(item.State)
-					if pending {
-						// 切换请求在后台跑，先把状态说清楚，不让用户以为没反应。
-						state = locales.McpStarting()
-					}
-					ui.Text(c, state).FontSize(11).TextColor(nrgba(theme.TextFaint))
-					if item.Error != "" {
-						ui.Text(c, item.Error).FontSize(11).TextColor(nrgba(theme.Danger))
-					}
-				})
-				label := locales.ActionDisable()
-				if item.State == protocol.MCPServerDisabled {
-					label = locales.ActionEnable()
-				}
-				enabled := item.Name != "" && (item.State == protocol.MCPServerDisabled || item.State == protocol.MCPServerActive || item.State == protocol.MCPServerError)
-				if quietTextAction(c, theme, label, enabled && canToggle && !pending).Clicked() && enabled && canToggle && !pending {
-					s.toggleMCP(item)
-				}
-				reloadEnabled := item.Name != "" && item.State == protocol.MCPServerActive && canReload && !pending
-				if quietTextAction(c, theme, locales.McpReload(), reloadEnabled).Clicked() && reloadEnabled {
-					s.reloadMCP(item.Name)
+		// 与 Skill 同理：server 多时不能把记忆推出屏幕。
+		ui.Scroll(c).FillWidth().MaxHeight(settingsListMaxHeight).Scrollbars(true).
+			Focusable().Label(locales.SettingsMCP()).Children(func() {
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				for _, server := range servers {
+					item := server
+					pending := s.mcpPending[item.Name]
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Grow(1).Gap(2).Children(func() {
+							ui.Text(c, item.Name).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
+							state := mcpStateLabel(item.State)
+							if pending {
+								// 切换请求在后台跑，先把状态说清楚，不让用户以为没反应。
+								state = locales.McpStarting()
+							}
+							ui.Text(c, state).FontSize(11).TextColor(nrgba(theme.TextFaint))
+							if item.Error != "" {
+								ui.Text(c, item.Error).FontSize(11).TextColor(nrgba(theme.Danger))
+							}
+						})
+						label := locales.ActionDisable()
+						if item.State == protocol.MCPServerDisabled {
+							label = locales.ActionEnable()
+						}
+						enabled := item.Name != "" && (item.State == protocol.MCPServerDisabled || item.State == protocol.MCPServerActive || item.State == protocol.MCPServerError)
+						if quietTextAction(c, theme, label, enabled && canToggle && !pending).Clicked() && enabled && canToggle && !pending {
+							s.toggleMCP(item)
+						}
+						reloadEnabled := item.Name != "" && item.State == protocol.MCPServerActive && canReload && !pending
+						if quietTextAction(c, theme, locales.McpReload(), reloadEnabled).Clicked() && reloadEnabled {
+							s.reloadMCP(item.Name)
+						}
+					})
 				}
 			})
-		}
+		})
 	})
 }
 
@@ -468,16 +488,21 @@ func (s *Settings) memorySection(c *ui.Context, theme Theme) {
 			ui.Text(c, locales.SettingsNoMemory()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
 			return
 		}
-		for _, memory := range memories {
-			item := memory
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, item.Content).FontSize(metaFontSize).
-					TextColor(nrgba(theme.TextMuted)).Grow(1)
-				if quietTextAction(c, theme, locales.ActionDelete(), !s.busy).Clicked() {
-					s.proposeMemoryDelete(item)
+		ui.Scroll(c).FillWidth().MaxHeight(settingsListMaxHeight).Scrollbars(true).
+			Focusable().Label(locales.SettingsMemorySection()).Children(func() {
+			ui.Column(c).FillWidth().Gap(6).Children(func() {
+				for _, memory := range memories {
+					item := memory
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, item.Content).FontSize(metaFontSize).
+							TextColor(nrgba(theme.TextMuted)).Grow(1)
+						if quietTextAction(c, theme, locales.ActionDelete(), !s.busy).Clicked() {
+							s.proposeMemoryDelete(item)
+						}
+					})
 				}
 			})
-		}
+		})
 	})
 }
 
