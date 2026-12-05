@@ -109,6 +109,11 @@ func (w *ModelWizard) save() {
 				return
 			}
 			w.apiKey, w.savedModel = "", id
+			// 保存成功就直接关窗：设置页会从 Runtime 重读配置并刷新，
+			// 再停在一个「已保存 + 完成」页上只会多一次点击。
+			if w.close != nil {
+				w.close()
+			}
 		}
 	})
 }

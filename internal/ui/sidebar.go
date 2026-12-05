@@ -37,8 +37,14 @@ func (s *Screen) sidebar(c *ui.Context, theme Theme, sessions *session.Store) {
 			currentID := sessions.CurrentID()
 			ui.Scroll(c).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Gap(4).Children(func() {
+					// 当前会话固定在首位，其余按最近活动排序。
+					// 用一条分隔线表明这个固定位置，否则用户会以为它只是碰巧在最上面。
 					for _, info := range sessions.List() {
 						s.sessionRow(c.Key(info.ID), theme, info, info.ID == currentID)
+						if info.ID == currentID && sessions.Count() > 1 {
+							ui.Box(c).Key("session-pinned-divider").FillWidth().Height(1).Shrink(0).
+								Margin(4, 0).Background(nrgba(theme.Border)).Role(ui.RoleNone)
+						}
 					}
 				})
 			})

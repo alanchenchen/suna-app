@@ -117,15 +117,23 @@ func (s *Store) Refresh(ctx context.Context) error {
 	return nil
 }
 
-// List 返回按最近活动排序的 catalog 副本。
+// List 返回 catalog 副本：当前会话固定在首位，其余按最近活动倒序。
+//
+// 不把当前会话也交给时间戳排序：Runtime 每轮对话都会更新 updated_at，
+// 正在看的行会突然跳走，看起来像列表在动。固定它，其余保持最新优先。
 func (s *Store) List() []protocol.SessionInfo {
 	s.mu.RLock()
 	out := make([]protocol.SessionInfo, 0, len(s.sessions))
 	for _, info := range s.sessions {
 		out = append(out, info)
 	}
+	current := s.currentID
 	s.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool {
+		// 当前会话永远在前，不受时间戳影响。
+		if (out[i].ID == current) != (out[j].ID == current) {
+			return out[i].ID == current
+		}
 		if out[i].UpdatedAt != out[j].UpdatedAt {
 			return out[i].UpdatedAt > out[j].UpdatedAt
 		}

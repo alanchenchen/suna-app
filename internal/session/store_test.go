@@ -44,6 +44,38 @@ func TestListOrderStableWhenTimestampsTie(t *testing.T) {
 	}
 }
 
+// 当前会话固定在首位：Runtime 每轮对话都会更新 updated_at，
+// 不固定的话正在看的行会突然跳走。
+func TestListKeepsCurrentSessionFirst(t *testing.T) {
+	s := newStore()
+	s.merge(protocol.SessionInfo{ID: "old", UpdatedAt: "2026-12-01T09:00:00Z"})
+	s.merge(protocol.SessionInfo{ID: "current", UpdatedAt: "2026-12-01T10:00:00Z"})
+	s.merge(protocol.SessionInfo{ID: "newer", UpdatedAt: "2026-12-01T11:00:00Z"})
+	s.currentID = "current"
+
+	if got := s.List()[0].ID; got != "current" {
+		t.Fatalf("first row = %q, want the current session", got)
+	}
+	// 其余仍按最近活动倒序。
+	for i, want := range []string{"newer", "old"} {
+		if got := s.List()[i+1].ID; got != want {
+			t.Fatalf("row %d = %q, want %q", i+1, got, want)
+		}
+	}
+}
+
+// 没有当前会话时完全按时间排序。
+func TestListWithoutCurrentUsesActivity(t *testing.T) {
+	s := newStore()
+	s.merge(protocol.SessionInfo{ID: "a", UpdatedAt: "2026-12-01T09:00:00Z"})
+	s.merge(protocol.SessionInfo{ID: "b", UpdatedAt: "2026-12-01T11:00:00Z"})
+	for i, want := range []string{"b", "a"} {
+		if got := s.List()[i].ID; got != want {
+			t.Fatalf("row %d = %q, want %q", i, got, want)
+		}
+	}
+}
+
 // 空 ID 的增量必须被忽略，避免污染 catalog。
 func TestMergeIgnoresEmptyID(t *testing.T) {
 	s := newStore()
