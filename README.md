@@ -58,6 +58,8 @@ Download the build for your platform and architecture from [Releases](https://gi
 | **macOS** | `suna-<version>-<arch>.dmg` | Open the disk image and drag `Suna.app` into Applications |
 | **Windows** | `suna-setup-<version>-<arch>.exe` | Run the installer; it defaults to `%LOCALAPPDATA%\Programs\Suna` and lets you pick another folder |
 
+macOS 13 Ventura or later, and Windows 10 or 11. The App draws with Metal on macOS and Direct3D 11 on Windows, so it needs no extra runtime.
+
 The `.tar.gz` files, update manifests and `.delta` files are for automatic updates, not first-time installation.
 
 **The first launch may be blocked by your OS.** macOS builds are ad-hoc signed without Developer ID or notarization, and Windows builds have no Authenticode signature. Your system may warn about an unidentified developer or ask you to confirm. Automatic updates carry the App's own signature, but that is not the same as OS publisher trust.
@@ -149,7 +151,7 @@ Architecture, testing conventions, the release process and the website are docum
 | **Text** | the system text engine (Core Text / DirectWrite) and system fonts; no bundled fonts |
 | **Rich text** | `ui/markdown`, built for streaming LLM replies |
 | **Protocol** | JSON-RPC over TCP NDJSON; the first request must be `runtime.hello` |
-| **Targets** | macOS and Windows |
+| **Targets** | macOS 13+ and Windows 10+ |
 
 ## Contributing
 

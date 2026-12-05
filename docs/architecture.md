@@ -110,3 +110,5 @@ Rules:
 App and Runtime are released independently. The App ships alone and manages a Runtime install only when none is found.
 
 Release artifacts per target: macOS `.app` + `.dmg`, Windows `.exe` + NSIS installer, plus update archives and manifests. The installer does not bundle the Runtime.
+
+Minimum systems are macOS 13 Ventura and Windows 10, declared by `macos.minimumSystemVersion` in `mygo.json` and by the Go toolchain for Windows. Both are the floor the toolchain supports, not a guess: a lower macOS value would only change the bundle's `LSMinimumSystemVersion` while the binary still asks for 13, which is how a macOS 12 user ends up with an app that will not open.

@@ -58,6 +58,8 @@ App 需要一个已安装的 Runtime。它通过公开的 TCP 协议连接 daemo
 | **macOS** | `suna-<version>-<arch>.dmg` | 打开磁盘映像，把 `Suna.app` 拖进「应用程序」 |
 | **Windows** | `suna-setup-<version>-<arch>.exe` | 运行安装程序，默认装到 `%LOCALAPPDATA%\Programs\Suna`，也可以换目录 |
 
+需要 macOS 13 Ventura 或更新，以及 Windows 10 或 11。App 在 macOS 上用 Metal、Windows 上用 Direct3D 11 绘制，不依赖额外运行库。
+
 `.tar.gz`、更新清单和 `.delta` 是给自动更新用的，不是首次安装入口。
 
 **第一次打开可能会被系统拦一下。** macOS 目前是 ad hoc 签名，没有 Developer ID 和公证；Windows 没有 Authenticode。系统可能提示「来源不明」或要求你手动确认。自动更新包有 App 自己的签名校验，但那不等于操作系统信任发布者。
@@ -149,7 +151,7 @@ go tool mygo build    # 打包
 | **文本** | 系统文本引擎（Core Text / DirectWrite）和系统字体，不打包字体 |
 | **富文本** | `ui/markdown`，为 LLM 流式回复写的 |
 | **协议** | JSON-RPC over TCP NDJSON，第一条请求必须是 `runtime.hello` |
-| **平台** | macOS 和 Windows |
+| **平台** | macOS 13+ 和 Windows 10+ |
 
 ## 参与贡献
 
