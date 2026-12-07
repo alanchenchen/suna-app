@@ -15,6 +15,8 @@ const (
 
 	// messageGap 是消息之间的垂直间距。
 	messageGap float32 = 26
+	// chatTopInset 是消息流顶部留白：第一条消息不能贴着标题栏的分隔线。
+	chatTopInset float32 = 16
 
 	// titleBarHeight 是标题栏高度。
 	titleBarHeight float32 = 60

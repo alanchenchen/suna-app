@@ -145,7 +145,7 @@ func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, 
 		return row.Tools[0].ID
 	}
 	ui.List(c.Key(sessionID), list, n).Grow(1).FillWidth().Justify(ui.End).
-		Padding(0, padding, 12, padding).TrackScroll(position).Focusable().
+		Padding(chatTopInset, padding, 12, padding).TrackScroll(position).Focusable().
 		Rows(func(row ui.ListRow) {
 			ctx := row.Context
 			switch i := row.Index - start; {
@@ -263,11 +263,11 @@ func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.
 	})
 }
 
-// streamingCursor 是一个半宽竖线，接在流式正文末尾。
+// streamingCursor 是一条细竖线，接在流式正文末尾。
 //
 // 用字符而不是单独的元素：独立元素会另起一行，看起来像掉在正文外的方块。
-// 半宽块在中文与代码后面都不抢宽度，也不影响 markdown 的段落解析。
-const streamingCursor = "\u258c"
+// 用 1/8 块而不是半块：半块在比例字体里几乎是一个实心方块，比正文重得多。
+const streamingCursor = "\u258f"
 
 // streamingSource 在流式正文末尾追加闪烁光标。
 //
