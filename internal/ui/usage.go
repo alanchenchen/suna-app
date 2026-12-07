@@ -114,10 +114,27 @@ func compactScope(msg locales.Messages, kind protocol.CompactKind) string {
 	}
 }
 
-// 只展示 Runtime 报告的采用范围和有效用量，不从 ready 或历史条目推断成果。
+// compactRowLabel 只展示 Runtime 报告的采用范围和有效用量，不从 ready 或历史条目推断成果。
+//
+// 手动压缩的未采用、失败与取消也留一行：否则界面只会看到菜单重新可点。
 func compactRowLabel(msg locales.Messages, state *protocol.CompactState) string {
-	if state == nil || state.State != "applied" {
+	if state == nil {
 		return ""
+	}
+	if state.State != "applied" {
+		switch state.State {
+		case "skipped":
+			if state.Reason == "no_source" {
+				return msg.CompactNoSource()
+			}
+			return msg.CompactUnchanged()
+		case "failed":
+			return msg.CompactFailed()
+		case "cancelled":
+			return msg.CompactCancelled()
+		default:
+			return ""
+		}
 	}
 	parts := []string{msg.CompactAppliedScope(compactScope(msg, state.Kind))}
 	if r := state.Result; r != nil && r.BeforeTokens > 0 && r.AfterTokens > 0 {
@@ -136,9 +153,14 @@ func compactRowLabel(msg locales.Messages, state *protocol.CompactState) string 
 
 func renderCompactRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
 	label := compactRowLabel(locales.In(c.Locale()), entry.Compact)
-	if label != "" {
-		ui.Row(c).Key(entry.ID).FillWidth().Padding(4, 0, 12, 0).Children(func() {
-			ui.Text(c, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
-		})
+	if label == "" {
+		return
 	}
+	ink := theme.TextMuted
+	if entry.Compact != nil && entry.Compact.State == "failed" {
+		ink = theme.Danger
+	}
+	ui.Row(c).Key(entry.ID).FillWidth().Padding(4, 0, 12, 0).Children(func() {
+		ui.Text(c, label).FontSize(hintFontSize).TextColor(nrgba(ink))
+	})
 }

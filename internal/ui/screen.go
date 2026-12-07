@@ -767,10 +767,11 @@ func (s *Screen) compact() {
 	s.composer.startAction(s.app.NotifyChange, func() func() {
 		ctx := contextWithTimeout()
 		defer ctx.cancel()
-		if _, err := s.app.Compact(ctx.ctx); err != nil {
+		id, err := s.app.Compact(ctx.ctx)
+		if err != nil {
 			return func() { s.showToast(locales.ErrorCompact() + err.Error()) }
 		}
-		return func() {}
+		return func() { s.app.Timeline().ExpectManualCompact(id) }
 	})
 }
 

@@ -3570,6 +3570,46 @@ func (msgs Messages) CompactWaited(duration string) string {
 	return Catalog.Format(msgs.locale, "compactWaited", map[string]any{"duration": duration})
 }
 
+// CompactUnchanged says "No summary applied; original content unchanged"
+// in the language the app shows.
+func CompactUnchanged() string { return In(i18n.Locale()).CompactUnchanged() }
+
+// CompactUnchanged says "No summary applied; original content unchanged"
+// in the language of msgs.
+func (msgs Messages) CompactUnchanged() string {
+	return Catalog.Format(msgs.locale, "compactUnchanged", nil)
+}
+
+// CompactNoSource says "Nothing old enough to summarize; original content unchanged"
+// in the language the app shows.
+func CompactNoSource() string { return In(i18n.Locale()).CompactNoSource() }
+
+// CompactNoSource says "Nothing old enough to summarize; original content unchanged"
+// in the language of msgs.
+func (msgs Messages) CompactNoSource() string {
+	return Catalog.Format(msgs.locale, "compactNoSource", nil)
+}
+
+// CompactFailed says "Summarization failed; original content unchanged"
+// in the language the app shows.
+func CompactFailed() string { return In(i18n.Locale()).CompactFailed() }
+
+// CompactFailed says "Summarization failed; original content unchanged"
+// in the language of msgs.
+func (msgs Messages) CompactFailed() string {
+	return Catalog.Format(msgs.locale, "compactFailed", nil)
+}
+
+// CompactCancelled says "Summarization cancelled; original content unchanged"
+// in the language the app shows.
+func CompactCancelled() string { return In(i18n.Locale()).CompactCancelled() }
+
+// CompactCancelled says "Summarization cancelled; original content unchanged"
+// in the language of msgs.
+func (msgs Messages) CompactCancelled() string {
+	return Catalog.Format(msgs.locale, "compactCancelled", nil)
+}
+
 // UsageContextUnknown says "No context estimate yet."
 // in the language the app shows.
 func UsageContextUnknown() string { return In(i18n.Locale()).UsageContextUnknown() }

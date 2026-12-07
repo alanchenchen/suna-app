@@ -97,6 +97,42 @@ func TestCompactAppliedKeepsHistoryAndIgnoresOldIDs(t *testing.T) {
 	}
 }
 
+// 手动压缩的未采用/失败/取消必须留一行，否则界面只会看到菜单重新可点。
+func TestCompactManualTerminalLeavesRow(t *testing.T) {
+	tests := []struct{ name, state, reason string }{
+		{"no source", "skipped", "no_source"},
+		{"no gain", "skipped", "no_gain"},
+		{"failed", "failed", ""},
+		{"cancelled", "cancelled", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tl := New()
+			tl.Reset("s1")
+			tl.ExpectManualCompact("m1")
+			tl.HandleNotification(notify(t, protocol.NotifySessionCompactState, protocol.CompactState{
+				SessionID: "s1", CompactID: "m1", State: tt.state, Reason: tt.reason, Wait: "manual",
+			}))
+			entries := tl.Entries()
+			if len(entries) != 1 || entries[0].Kind != KindCompact || entries[0].Compact.State != tt.state {
+				t.Fatalf("entries = %+v, want one %s compact row", entries, tt.state)
+			}
+		})
+	}
+}
+
+// 后台压缩的终态不插行：用户没发起，不应在聊天里多一行。
+func TestCompactBackgroundTerminalNoRow(t *testing.T) {
+	tl := New()
+	tl.Reset("s1")
+	tl.HandleNotification(notify(t, protocol.NotifySessionCompactState, protocol.CompactState{
+		SessionID: "s1", CompactID: "b1", State: "skipped", Reason: "no_gain",
+	}))
+	if entries := tl.Entries(); len(entries) != 0 {
+		t.Fatalf("background terminal inserted %+v", entries)
+	}
+}
+
 func TestCompactSnapshotTerminalNotReplayed(t *testing.T) {
 	tl := New()
 	tl.Reset("s1")
