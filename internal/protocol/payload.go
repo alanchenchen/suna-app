@@ -12,8 +12,10 @@ package protocol
 type SessionStatus string
 
 const (
-	SessionStatusIdle    SessionStatus = "idle"
-	SessionStatusRunning SessionStatus = "running"
+	SessionStatusIdle       SessionStatus = "idle"
+	SessionStatusRunning    SessionStatus = "running"
+	SessionStatusWaiting    SessionStatus = "waiting"
+	SessionStatusCompacting SessionStatus = "compacting"
 )
 
 // SessionInfo 是 session catalog 的轻量条目。

@@ -80,8 +80,13 @@ func (s *Screen) sessionRow(c *ui.Context, theme Theme, info protocol.SessionInf
 		button := quietAction(c, theme, label, canAct).Grow(1).MinWidth(0).Gap(6).Justify(ui.Start).
 			AccessSelected(selected).Tooltip(label)
 		button.Children(func() {
-			if info.Status == protocol.SessionStatusRunning {
+			// 状态点：运行中是实心，等待审批/压缩中是空心。
+			// 后两种状态需要用户处理或正在占用会话，不能看起来像空闲。
+			switch info.Status {
+			case protocol.SessionStatusRunning:
 				ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(nrgba(theme.Accent))
+			case protocol.SessionStatusWaiting, protocol.SessionStatusCompacting:
+				ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Border(1.5, nrgba(theme.Accent))
 			}
 			ui.Text(c, label).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
 		})
