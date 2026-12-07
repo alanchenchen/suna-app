@@ -69,13 +69,14 @@ func (s *Settings) versionsSection(c *ui.Context, theme Theme) {
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
 		ui.Text(c, msg.SettingsAbout()).Role(ui.RoleHeading).FontSize(metaFontSize).Bold().TextColor(nrgba(theme.Text))
 		s.appVersionRow(c, theme, msg)
-		s.runtimeVersionRow(c, theme, msg)
 		s.releaseNotesRow(c, theme, msg)
+		s.runtimeVersionRow(c, theme, msg)
 	})
 }
 
 // releaseNotesRow 展示当前版本的更新记录。
 //
+// 紧跟在 App 版本下面：它记录的是 App 自己的版本，不是 Runtime 的。
 // 默认收起：关于页是查版本的地方，展开长 Markdown 会把下面内容推远。
 // 内容来自随包发布的 CHANGELOG.md，与 Release 正文同源，不请求网络。
 func (s *Settings) releaseNotesRow(c *ui.Context, theme Theme, msg locales.Messages) {

@@ -92,7 +92,9 @@ func (s *Settings) workspaceField(c *ui.Context, theme Theme, config *protocol.C
 
 		if current != "" {
 			ui.Text(c, msg.SettingsWorkspaceDisableHint()).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
-			quietTextAction(c, theme, msg.ActionDisable(), !blocked).OnClick(func() { s.proposeWorkspace(hello, current, "") })
+			// Column 默认拉伸子元素；不靠左会让「禁用」撑满整行并居中。
+			quietTextAction(c, theme, msg.ActionDisable(), !blocked).AlignSelf(ui.Start).
+				OnClick(func() { s.proposeWorkspace(hello, current, "") })
 		}
 	})
 }
