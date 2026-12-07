@@ -14,8 +14,11 @@ type chatConfirmation struct {
 	open                  bool
 	clear                 bool
 	id, selectedID, label string
-	store                 *session.Store
-	hello                 *protocol.HelloResult
+	// cwd 是提议时看到的工作目录：标题可能是自动截取的，只有目录能区分
+	// 两个同名会话。cwd 在创建后不可变，不需要参与有效性校验。
+	cwd   string
+	store *session.Store
+	hello *protocol.HelloResult
 }
 
 func (s *Screen) chatActionReady() bool {
@@ -76,7 +79,7 @@ func (s *Screen) requestChatConfirmation(clear bool, id string) {
 	if label == "" {
 		label = id
 	}
-	s.chatConfirm = chatConfirmation{open: true, clear: clear, id: id, selectedID: selected, label: label, store: store, hello: s.app.Hello()}
+	s.chatConfirm = chatConfirmation{open: true, clear: clear, id: id, selectedID: selected, label: label, cwd: info.CWD, store: store, hello: s.app.Hello()}
 	s.app.NotifyChange()
 }
 
@@ -150,6 +153,10 @@ func (s *Screen) confirmChatAction(c *ui.Context, theme Theme) {
 		}
 		ui.Text(c, message).Width(340).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
 		ui.Text(c, p.label).Width(340).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		// 标题常常是首条消息截取的，两个聊天可能同名；目录是用户能对上号的那一项。
+		if p.cwd != "" {
+			ui.Text(c, displayCWD(p.cwd)).Width(340).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint)).SingleLine().Ellipsis("…")
+		}
 		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
 			actionCursor(ui.Button(c, locales.ActionCancel()), true).AutoFocus().OnClick(func() { s.chatConfirm = chatConfirmation{} })
 			actionCursor(ui.PrimaryButton(c, label), true).OnClick(s.commitChatConfirmation)
