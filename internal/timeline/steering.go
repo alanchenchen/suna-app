@@ -88,9 +88,26 @@ func (t *Timeline) applySteering(params protocol.SteeringMessage) {
 		})
 	case protocol.SteeringApplied, protocol.SteeringRemoved, protocol.SteeringRejected:
 		// 终态：从队列移除，避免残留。
-		t.removeSteering(params.ID)
+		returned := t.removeSteering(params.ID)
+		// removed / rejected 表示消息没有进入 run：正文退回草稿，让用户改完再发。
+		// applied 已经通过 session.user_message 进入主时间线，不能再退回。
+		if returned != nil && params.CanControl &&
+			(params.State == protocol.SteeringRemoved || params.State == protocol.SteeringRejected) {
+			t.returnedSteering = append(t.returnedSteering, returned.Text)
+		}
 	}
 	t.markDirty()
+}
+
+// TakeReturnedSteering 取走并清空待退回草稿的 steering 正文，按提交顺序。
+//
+// 由 UI 在重绘时调用：只有视图知道草稿当前内容，合并规则属于展示层。
+func (t *Timeline) TakeReturnedSteering() []string {
+	t.mu.Lock()
+	out := t.returnedSteering
+	t.returnedSteering = nil
+	t.mu.Unlock()
+	return out
 }
 
 // steeringByID 查找一条排队消息；调用方必须已持有写锁。
@@ -103,14 +120,15 @@ func (t *Timeline) steeringByID(id string) *Steering {
 	return nil
 }
 
-// removeSteering 从队列移除一条消息；调用方必须已持有写锁。
-func (t *Timeline) removeSteering(id string) {
+// removeSteering 从队列移除一条消息并返回它，未命中返回 nil；调用方必须已持有写锁。
+func (t *Timeline) removeSteering(id string) *Steering {
 	for i, item := range t.steering {
 		if item.ID == id {
 			t.steering = append(t.steering[:i], t.steering[i+1:]...)
-			return
+			return item
 		}
 	}
+	return nil
 }
 
 // clearSteering 清空队列；调用方必须已持有写锁。

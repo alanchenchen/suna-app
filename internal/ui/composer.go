@@ -79,6 +79,29 @@ func (c *Composer) restoreDraft(sessionID string) {
 	c.focus = true
 }
 
+// restoreReturned 把退回草稿的正文并回输入框。
+//
+// 与 TUI 一致：退回内容放在前面，用户已经重新打的字保留在后面。
+func (c *Composer) restoreReturned(texts []string) {
+	restored := false
+	for _, text := range texts {
+		text = strings.TrimSpace(text)
+		if text == "" {
+			continue
+		}
+		if strings.TrimSpace(c.draft) == "" {
+			c.draft = text
+		} else {
+			c.draft = text + "\n" + c.draft
+		}
+		restored = true
+	}
+	// 只有真的退回了内容才抢焦点：否则每帧都会把焦点从 Guard/AskUser 抢回来。
+	if restored {
+		c.focus = true
+	}
+}
+
 func (c *Composer) busy() bool { return c.action != nil }
 
 // startAction runs I/O without touching view state. Notify requests a frame

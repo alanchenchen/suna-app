@@ -79,16 +79,50 @@ func TestSteeringTerminalStates(t *testing.T) {
 		t.Run(string(state), func(t *testing.T) {
 			tl := New()
 			tl.HandleNotification(steeringNotify(t, protocol.SteeringMessage{
-				ID: "s1", RunID: "r1", State: protocol.SteeringQueued,
+				ID: "s1", RunID: "r1", State: protocol.SteeringQueued, CanControl: true,
 				Parts: []protocol.MessagePart{{Type: "text", Text: "补充"}},
 			}))
 			tl.HandleNotification(steeringNotify(t, protocol.SteeringMessage{
-				ID: "s1", RunID: "r1", State: state,
+				ID: "s1", RunID: "r1", State: state, CanControl: true,
 			}))
 			if got := len(tl.Steering()); got != 0 {
 				t.Fatalf("Steering() = %d, want 0 after %s", got, state)
 			}
+			// 未进入 run 的消息必须退回草稿，按提交顺序。
+			if got := tl.TakeReturnedSteering(); len(got) != 1 || got[0] != "补充" {
+				t.Fatalf("TakeReturnedSteering() = %q, want [补充]", got)
+			}
+			if got := tl.TakeReturnedSteering(); len(got) != 0 {
+				t.Fatalf("second TakeReturnedSteering() = %q, want empty", got)
+			}
 		})
+	}
+}
+
+// applied 已进入主时间线，不能再退回草稿；没有控制权的观察者也不退回。
+func TestSteeringAppliedDoesNotReturnDraft(t *testing.T) {
+	tl := New()
+	tl.HandleNotification(steeringNotify(t, protocol.SteeringMessage{
+		ID: "s1", RunID: "r1", State: protocol.SteeringQueued, CanControl: true,
+		Parts: []protocol.MessagePart{{Type: "text", Text: "补充"}},
+	}))
+	tl.HandleNotification(steeringNotify(t, protocol.SteeringMessage{
+		ID: "s1", RunID: "r1", State: protocol.SteeringApplied, CanControl: true,
+	}))
+	if got := tl.TakeReturnedSteering(); len(got) != 0 {
+		t.Fatalf("applied returned draft %q, want none", got)
+	}
+
+	observer := New()
+	observer.HandleNotification(steeringNotify(t, protocol.SteeringMessage{
+		ID: "s2", RunID: "r1", State: protocol.SteeringQueued, CanControl: false,
+		Parts: []protocol.MessagePart{{Type: "text", Text: "别人的"}},
+	}))
+	observer.HandleNotification(steeringNotify(t, protocol.SteeringMessage{
+		ID: "s2", RunID: "r1", State: protocol.SteeringRejected, CanControl: false,
+	}))
+	if got := observer.TakeReturnedSteering(); len(got) != 0 {
+		t.Fatalf("observer returned draft %q, want none", got)
 	}
 }
 

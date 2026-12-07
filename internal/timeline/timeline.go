@@ -195,7 +195,9 @@ type Timeline struct {
 	interaction *Interaction
 	// steering 是运行中排队的消息，不混入 entries。
 	steering []*Steering
-	usage    Usage
+	// returnedSteering 是 removed / rejected 后尚未退回草稿的正文，按提交顺序。
+	returnedSteering []string
+	usage            Usage
 
 	// compact 只跟踪当前会话的压缩提示，不是时间线替换或事件重放的边界。
 	compact *protocol.CompactState
@@ -204,8 +206,10 @@ type Timeline struct {
 	// compactReceivedAt 是首次收到当前 compact_id 的本地时刻。
 	// Runtime 只在状态变化时上报 elapsed，界面要每秒推进就得自己计时。
 	compactReceivedAt time.Time
-	// 已观察过的 ID 不允许在切换到另一候选后倒退；true 表示终态。
+	// compactSeen 记录已观察到的压缩候选；true 表示终态。
 	compactSeen map[string]bool
+	// manualCompactID 是用户发起的手动压缩 ID；只有它需要展示未采用/失败结果。
+	manualCompactID string
 
 	// onChange 在状态变化时触发；delta 合并后由 Flush 统一通知。
 	onChange func()
@@ -238,9 +242,11 @@ func (t *Timeline) Reset(sessionID string) {
 	t.run = nil
 	t.interaction = nil
 	t.clearSteering()
+	t.returnedSteering = nil
 	t.usage = Usage{}
 	t.setCompact(nil, time.Time{})
 	t.compactSeen = nil
+	t.manualCompactID = ""
 	t.dirty = true
 	t.mu.Unlock()
 	t.Flush()

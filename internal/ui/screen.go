@@ -102,6 +102,16 @@ func (s *Screen) View(c *ui.Context) {
 	}
 
 	s.advancePet(c)
+	// 被 Runtime 退回的运行中消息回到草稿：只有视图知道当前草稿，
+	// 合并规则属于展示层，timeline 只负责暂存。
+	// 新建草稿时不属于它，不能把上一个会话的退回内容写进去；但仍要取走，
+	// 否则会一直积在 timeline 里。
+	if tl := s.app.Timeline(); tl != nil {
+		returned := tl.TakeReturnedSteering()
+		if !s.composer.stagedChat {
+			s.composer.restoreReturned(returned)
+		}
+	}
 	if s.composer.stagedChat || s.chatScroll.sessionID != s.app.CurrentSessionID() {
 		s.tl.viewer.close()
 	}
