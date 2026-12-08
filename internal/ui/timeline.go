@@ -15,6 +15,11 @@ import (
 type TimelineView struct {
 	md     markdown.Options
 	viewer imageViewer
+	// cwd 返回当前会话的工作目录，供 Markdown 相对路径解析。
+	// 只在 UI 线程读写。
+	cwd func() string
+	// locale 是当前界面语言，供链接右键菜单取文案。
+	locale string
 	// expanded 记录已展开的工具行 ID；由 Screen 持有，跨帧保持。
 	expanded map[string]bool
 	// visibleRows 是可滚动的最近历史行数，不是实际构建的行数。
@@ -30,6 +35,9 @@ type TimelineView struct {
 	// sessionID 是当前绘制的会话，用于把 attachment:<name> 拼回附件目录。
 	// 只在 UI 线程读写，不跨会话复用。
 	sessionID string
+	// bodyInset 是正文行自己的左右边距，工具行不参与。
+	// List 只留最小内边距，正文靠它限宽居中。
+	bodyInset float32
 }
 
 // 行窗口参数。
@@ -38,6 +46,10 @@ const (
 	defaultVisibleRows = 200
 	// loadMoreRows 是每次“加载更早”追加的行数。
 	loadMoreRows = 200
+	// listInset 是消息列表的最小左右内边距。
+	// 正文行在此基础上再加 bodyInset；工具行只用这一层，
+	// 所以大窗下命令和代码块能比正文宽。
+	listInset float32 = 16
 )
 
 // bodyLineHeight 是正文行高。
@@ -57,6 +69,13 @@ func NewTimelineView() *TimelineView {
 			Theme:  &markdown.Theme{LineHeight: bodyLineHeight},
 		},
 	}
+}
+
+// SetCWD 注入当前会话工作目录的读取函数，供 Markdown 链接解析相对路径。
+func (v *TimelineView) SetCWD(cwd func() string) {
+	v.cwd = cwd
+	onLink, menu := mdLinkOptions(func() string { return v.locale }, cwd)
+	v.md.OnLink, v.md.LinkMenu = onLink, menu
 }
 
 // SetExpanded 注入展开状态表。
@@ -96,6 +115,9 @@ func (v *TimelineView) history(source *timeline.Timeline) []Row {
 func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, sessionID string, list *ui.ListState, position *ui.ScrollState, source *timeline.Timeline, tail func(*ui.Context)) {
 	// 绘制期间用同一会话 ID 解析附件路径；切会话时由调用方重置历史。
 	v.sessionID = sessionID
+	v.locale = c.Locale()
+	// List 只留最小内边距，正文行自己撑出阅读宽度。
+	v.bodyInset = max(0, padding-listInset)
 	rows := v.history(source)
 	switch {
 	case v.historyRows == 0:
@@ -145,7 +167,7 @@ func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, 
 		return row.Tools[0].ID
 	}
 	ui.List(c.Key(sessionID), list, n).Grow(1).FillWidth().Justify(ui.End).
-		Padding(chatTopInset, padding, 12, padding).TrackScroll(position).Focusable().
+		Padding(chatTopInset, listInset, 12, listInset).TrackScroll(position).Focusable().
 		Rows(func(row ui.ListRow) {
 			ctx := row.Context
 			switch i := row.Index - start; {
@@ -169,23 +191,32 @@ func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, 
 // 消息出现时淡入并轻微上浮，与 AGENTS.md 约定的三种动效一致。
 func (v *TimelineView) row(c *ui.Context, theme Theme, row Row) {
 	if row.Tools != nil {
-		v.toolRow(c, theme, row)
+		// 工具行只补左侧对齐量，右侧放开：大窗下命令行、路径与代码块
+		// 需要比正文宽，否则会被提前截断。
+		ui.Column(c).Key("tools:"+row.Tools[0].ID).FillWidth().Padding(0, 0, 0, v.bodyInset).Children(func() {
+			v.toolRow(c, theme, row)
+		})
 		return
 	}
 	entry := row.Entry
+	// 正文类行自己留出阅读边距，工具行不留：
+	// 命令、路径和代码块在大窗下需要更宽，跟正文挤在同一个窄栏里会被截断。
+	body := func(draw func()) {
+		ui.Column(c).Key("body:"+entry.ID).FillWidth().Padding(0, v.bodyInset).Children(draw)
+	}
 	switch entry.Kind {
 	case timeline.KindUser:
-		v.userRow(c, theme, entry)
+		body(func() { v.userRow(c, theme, entry) })
 	case timeline.KindAssistant:
-		v.assistantRow(c, theme, entry)
+		body(func() { v.assistantRow(c, theme, entry) })
 	case timeline.KindReasoning:
-		v.reasoningRow(c, theme, entry)
+		body(func() { v.reasoningRow(c, theme, entry) })
 	case timeline.KindSkillLoad:
 		v.skillRow(c, theme, entry)
 	case timeline.KindTurnDuration:
-		renderTurnDuration(c, theme, entry)
+		body(func() { renderTurnDuration(c, theme, entry) })
 	case timeline.KindCompact:
-		renderCompactRow(c, theme, entry)
+		body(func() { renderCompactRow(c, theme, entry) })
 	}
 }
 
