@@ -18,7 +18,7 @@ func TestRuntimeOwnershipOnlyExplainedWhenExternal(t *testing.T) {
 			Runtime: func(_ *protocol.HelloResult, _ locales.Messages) SettingsRuntimeInfo { return info },
 		})
 		tester := ui.NewTester(func(c *ui.Context) {
-			s.runtimeVersionRow(c, LightTheme(), msg)
+			s.runtimeVersionCard(c, LightTheme(), msg)
 		}, 460, 160)
 		tester.SetLocale("zh-Hans")
 		tester.Frame()

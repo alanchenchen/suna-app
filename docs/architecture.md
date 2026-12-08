@@ -74,7 +74,7 @@ The Runtime is the only source of truth. On attach, reconnect or session switch 
 - Context compaction changes what the Runtime sends to the model, not the transcript on screen. On `session.compact_state: applied` the App updates the context meter and records the result; it does not reattach or rewrite messages.
 - The App does not hold model credentials or execute models.
 
-Appearance is the one exception: the App always follows the system light/dark setting and never reads or writes `config.theme`. That field is the TUI's theme name (`~/.suna/themes/*.toml`); writing `light`/`dark` there would overwrite a user's custom theme.
+Appearance is the one exception: the App never reads or writes `config.theme`, which is the TUI's theme name (`~/.suna/themes/*.toml`); writing `light`/`dark` there would overwrite a user's custom theme. It follows the system light/dark setting by default, and the user may override it from Settings with MyGo's `Theme.SetSource`. That override is not persisted: it lasts for the session, so a restart returns to following the system.
 
 ## Reconnect
 

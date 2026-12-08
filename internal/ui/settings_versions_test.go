@@ -249,6 +249,8 @@ func prepareVersionsCheck(t *testing.T, u *Updater, install func()) (*Settings, 
 }
 
 func newVersionsTester(s *Settings) *ui.Tester {
+	// 版本与更新在关于页。
+	s.tab = SettingsAbout
 	return ui.NewTesterWith(s.View, 420, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 }
 
