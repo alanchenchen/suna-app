@@ -18,6 +18,7 @@ const (
 	SettingsGeneral SettingsTab = iota
 	SettingsModels
 	SettingsAdvanced
+	SettingsAbout
 )
 
 // Settings 是设置窗口的根视图；视图状态只在本窗口的 UI 线程读写。
@@ -108,6 +109,8 @@ func (s *Settings) View(c *ui.Context) {
 					s.models(c, theme, config)
 				case SettingsAdvanced:
 					s.advanced(c, theme, config)
+				case SettingsAbout:
+					s.about(c, theme)
 				default:
 					s.general(c, theme, config)
 				}
@@ -200,6 +203,7 @@ func (s *Settings) tabs(c *ui.Context) {
 		s.tabButton(c, s.theme, SettingsGeneral, msg.SettingsGeneral())
 		s.tabButton(c, s.theme, SettingsModels, msg.SettingsModels())
 		s.tabButton(c, s.theme, SettingsAdvanced, msg.SettingsAdvanced())
+		s.tabButton(c, s.theme, SettingsAbout, msg.SettingsAbout())
 	})
 }
 
@@ -214,17 +218,16 @@ func (s *Settings) tabButton(c *ui.Context, theme Theme, tab SettingsTab, label 
 	}
 }
 
-// general 绘制通用页：语言、安全边界、附件、版本。
+// general 绘制通用页：外观、语言、安全边界、附件。
 //
-// 外观不在这里：App 只跟随系统亮暗，不读写 Runtime 的 theme（那是 TUI 的主题名）。
-//
+// 外观只影响 App 自身，不读写 Runtime 的 theme（那是 TUI 的主题名）。
 // 会话工作目录不在这里：共享工作区只是 Guard 的边界。
 func (s *Settings) general(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
 	ui.Column(c).FillWidth().Gap(18).Children(func() {
+		s.appearanceField(c, theme)
 		s.languageField(c, theme)
 		s.workspaceField(c, theme, config)
 		s.attachmentsField(c, theme)
-		s.versionsSection(c, theme)
 	})
 }
 
@@ -249,6 +252,13 @@ func (s *Settings) languageField(c *ui.Context, theme Theme) {
 			}
 		}
 	})
+}
+
+// about 绘制关于页：版本与更新记录。
+//
+// 版本与更新属于 App 自身，不混在通用设置里。
+func (s *Settings) about(c *ui.Context, theme Theme) {
+	s.versionsSection(c, theme)
 }
 
 // attachmentsField 只展示当前聊天的图片位置，不创建目录。

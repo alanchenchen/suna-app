@@ -1050,6 +1050,66 @@ func (msgs Messages) SettingsLanguage() string {
 	return Catalog.Format(msgs.locale, "settingsLanguage", nil)
 }
 
+// SettingsAppearance says "Appearance"
+// in the language the app shows.
+func SettingsAppearance() string { return In(i18n.Locale()).SettingsAppearance() }
+
+// SettingsAppearance says "Appearance"
+// in the language of msgs.
+func (msgs Messages) SettingsAppearance() string {
+	return Catalog.Format(msgs.locale, "settingsAppearance", nil)
+}
+
+// SettingsAppearanceSystem says "System"
+// in the language the app shows.
+func SettingsAppearanceSystem() string { return In(i18n.Locale()).SettingsAppearanceSystem() }
+
+// SettingsAppearanceSystem says "System"
+// in the language of msgs.
+func (msgs Messages) SettingsAppearanceSystem() string {
+	return Catalog.Format(msgs.locale, "settingsAppearanceSystem", nil)
+}
+
+// SettingsAppearanceLight says "Light"
+// in the language the app shows.
+func SettingsAppearanceLight() string { return In(i18n.Locale()).SettingsAppearanceLight() }
+
+// SettingsAppearanceLight says "Light"
+// in the language of msgs.
+func (msgs Messages) SettingsAppearanceLight() string {
+	return Catalog.Format(msgs.locale, "settingsAppearanceLight", nil)
+}
+
+// SettingsAppearanceDark says "Dark"
+// in the language the app shows.
+func SettingsAppearanceDark() string { return In(i18n.Locale()).SettingsAppearanceDark() }
+
+// SettingsAppearanceDark says "Dark"
+// in the language of msgs.
+func (msgs Messages) SettingsAppearanceDark() string {
+	return Catalog.Format(msgs.locale, "settingsAppearanceDark", nil)
+}
+
+// MdLinkReveal says "Show in Finder"
+// in the language the app shows.
+func MdLinkReveal() string { return In(i18n.Locale()).MdLinkReveal() }
+
+// MdLinkReveal says "Show in Finder"
+// in the language of msgs.
+func (msgs Messages) MdLinkReveal() string {
+	return Catalog.Format(msgs.locale, "mdLinkReveal", nil)
+}
+
+// MdLinkCopyPath says "Copy path"
+// in the language the app shows.
+func MdLinkCopyPath() string { return In(i18n.Locale()).MdLinkCopyPath() }
+
+// MdLinkCopyPath says "Copy path"
+// in the language of msgs.
+func (msgs Messages) MdLinkCopyPath() string {
+	return Catalog.Format(msgs.locale, "mdLinkCopyPath", nil)
+}
+
 // SettingsWorkspace says "Workspace boundary"
 // in the language the app shows.
 func SettingsWorkspace() string { return In(i18n.Locale()).SettingsWorkspace() }
