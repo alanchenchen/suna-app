@@ -62,6 +62,13 @@ func NewScreen(a *app.App, theme Theme) *Screen {
 	}
 	composer.onResume = screen.resumeRun
 	composer.onSteerRemove = screen.removeSteering
+	// Markdown 链接的相对路径按当前会话的工作目录解析。
+	screen.tl.SetCWD(func() string {
+		if current := a.Sessions().Current(); current != nil {
+			return current.CWD
+		}
+		return ""
+	})
 	return screen
 }
 
@@ -121,7 +128,11 @@ func (s *Screen) View(c *ui.Context) {
 		s.chatScroll = chatScroll{}
 	}
 	theme := s.theme
-	ui.Column(c).Fill().Background(nrgba(theme.Background)).Children(func() {
+	root := ui.Column(c).Fill().Background(nrgba(theme.Background))
+	// 整个窗口都是拖放目标：输入卡优先接住（图片进附件），
+	// 其余区域落到这里，把非图片文件转成路径文本。
+	s.windowDrop(root)
+	root.Children(func() {
 		s.titleBar(c, theme)
 		// 更新提示条：只在有可用更新或下载中时出现；用户收起后不再显示。
 		if s.updater.State() != UpdateIdle && s.updater.State() != UpdateChecking && !s.updater.Dismissed() {
@@ -134,7 +145,7 @@ func (s *Screen) View(c *ui.Context) {
 		// 内部的“内容贴底” Spacer 就会失效。
 		layout := ui.Row(c).Fill().Grow(1).AlignItems(ui.Stretch)
 		sessions := s.app.Sessions()
-		s.sidebarExtent = s.sidebarAnimation(layout, sessions != nil && sessions.Count() > 1)
+		s.sidebarExtent = s.sidebarAnimation(c, layout, sessions != nil && sessions.Count() > 1)
 		layout.Children(func() {
 			if s.sidebarExtent > 0 {
 				s.sidebar(c, theme, sessions)
@@ -391,7 +402,28 @@ func (s *Screen) body(c *ui.Context, theme Theme) {
 
 func (s *Screen) contentPadding(c *ui.Context) float32 {
 	width, _ := c.Size()
-	return max(16, (width-s.sidebarExtent-contentMaxWidth)/2)
+	limit := contentMaxWidth
+	if s.wideLayout(c) {
+		limit = contentMaxWidthWide
+	}
+	return max(16, (width-s.sidebarExtent-limit)/2)
+}
+
+// wideLayout 报告是否用大窗布局。
+//
+// 只看窗口宽度，不看屏幕：用户把窗口拉宽就说明想要更多内容，
+// 而不是想看到更多空白。
+func (s *Screen) wideLayout(c *ui.Context) bool {
+	width, _ := c.Size()
+	return width >= wideWindowWidth
+}
+
+// sidebarTargetWidth 返回当前窗口宽度下的侧边栏宽度。
+func (s *Screen) sidebarTargetWidth(c *ui.Context) float32 {
+	if s.wideLayout(c) {
+		return sidebarWidthWide
+	}
+	return sidebarWidth
 }
 
 // emptyState 绘制空状态：居中的宠物、引导文案与输入区。
