@@ -9,14 +9,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (s *Screen) sidebarAnimation(layout ui.Element, available bool) float32 {
+func (s *Screen) sidebarAnimation(c *ui.Context, layout ui.Element, available bool) float32 {
 	if !available {
 		s.sidebarOpen = false
 		return layout.Jump("sidebar-width", 0)
 	}
 	var target float32
 	if s.sidebarOpen {
-		target = sidebarWidth
+		target = s.sidebarTargetWidth(c)
 	}
 	return layout.AnimateWith("sidebar-width", target, 160*time.Millisecond, ui.EaseOut)
 }
@@ -26,7 +26,7 @@ func (s *Screen) sidebar(c *ui.Context, theme Theme, sessions *session.Store) {
 	// 动画只改变外层宽度；内部保持原尺寸，避免文字和控件反复换行。
 	ui.Box(c).Key("session-sidebar").Width(s.sidebarExtent).Shrink(0).FillHeight().Clip().
 		Disabled(!s.sidebarOpen).DimDisabled(false).AccessHidden(!s.sidebarOpen).Children(func() {
-		ui.Column(c).Width(sidebarWidth).Shrink(0).FillHeight().Padding(8).Gap(4).
+		ui.Column(c).Width(s.sidebarTargetWidth(c)).Shrink(0).FillHeight().Padding(8).Gap(4).
 			Background(nrgba(theme.Surface)).Role(ui.RoleNavigation).Label(msg.ActionSessions()).Children(func() {
 			ui.Row(c).FillWidth().Padding(2, 4).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, msg.ActionSessions()).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted)).Grow(1)
