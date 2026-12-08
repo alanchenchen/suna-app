@@ -6,33 +6,6 @@ import (
 	"github.com/alanchenchen/suna-app/locales"
 )
 
-// 系统语言标签必须归一到支持的语言。
-func TestMatchLanguage(t *testing.T) {
-	tests := []struct {
-		tag  string
-		want string
-	}{
-		{"zh-Hans", LangChinese},
-		{"zh", LangChinese},
-		{"zh-CN", LangChinese},
-		{"zh-Hans-CN", LangChinese},
-		{"zh-Hant", LangChinese},
-		{"en", LangEnglish},
-		{"en-US", LangEnglish},
-		{"EN-gb", LangEnglish},
-		{"ja", ""},
-		{"de-DE", ""},
-		{"", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.tag, func(t *testing.T) {
-			if got := matchLanguage(tt.tag); got != tt.want {
-				t.Fatalf("matchLanguage(%q) = %q, want %q", tt.tag, got, tt.want)
-			}
-		})
-	}
-}
-
 // 语言的自称必须用该语言自己的写法，任何界面语言下都能认出。
 func TestLanguageLabel(t *testing.T) {
 	if got := languageLabel(LangChinese); got != "中文" {

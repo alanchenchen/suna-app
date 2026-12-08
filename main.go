@@ -50,9 +50,6 @@ func main() {
 	}
 
 	mygo.App.WhenReady(func() {
-		// 首次启动按系统偏好选语言；之后跟随用户在设置里的选择。
-		appui.InitLanguage()
-
 		opts := mygo.WindowOptions{
 			Title:     "Suna",
 			Width:     720,
