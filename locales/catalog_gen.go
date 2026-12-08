@@ -1110,6 +1110,76 @@ func (msgs Messages) MdLinkCopyPath() string {
 	return Catalog.Format(msgs.locale, "mdLinkCopyPath", nil)
 }
 
+// TimeJustNow says "just now"
+// in the language the app shows.
+func TimeJustNow() string { return In(i18n.Locale()).TimeJustNow() }
+
+// TimeJustNow says "just now"
+// in the language of msgs.
+func (msgs Messages) TimeJustNow() string {
+	return Catalog.Format(msgs.locale, "timeJustNow", nil)
+}
+
+// TimeMinutesAgo says "{count}m ago"
+// in the language the app shows.
+func TimeMinutesAgo(count string) string { return In(i18n.Locale()).TimeMinutesAgo(count) }
+
+// TimeMinutesAgo says "{count}m ago"
+// in the language of msgs.
+func (msgs Messages) TimeMinutesAgo(count string) string {
+	return Catalog.Format(msgs.locale, "timeMinutesAgo", map[string]any{"count": count})
+}
+
+// TimeHoursAgo says "{count}h ago"
+// in the language the app shows.
+func TimeHoursAgo(count string) string { return In(i18n.Locale()).TimeHoursAgo(count) }
+
+// TimeHoursAgo says "{count}h ago"
+// in the language of msgs.
+func (msgs Messages) TimeHoursAgo(count string) string {
+	return Catalog.Format(msgs.locale, "timeHoursAgo", map[string]any{"count": count})
+}
+
+// TimeYesterday says "yesterday"
+// in the language the app shows.
+func TimeYesterday() string { return In(i18n.Locale()).TimeYesterday() }
+
+// TimeYesterday says "yesterday"
+// in the language of msgs.
+func (msgs Messages) TimeYesterday() string {
+	return Catalog.Format(msgs.locale, "timeYesterday", nil)
+}
+
+// TimeDaysAgo says "{count}d ago"
+// in the language the app shows.
+func TimeDaysAgo(count string) string { return In(i18n.Locale()).TimeDaysAgo(count) }
+
+// TimeDaysAgo says "{count}d ago"
+// in the language of msgs.
+func (msgs Messages) TimeDaysAgo(count string) string {
+	return Catalog.Format(msgs.locale, "timeDaysAgo", map[string]any{"count": count})
+}
+
+// GroupByFolder says "Group by folder"
+// in the language the app shows.
+func GroupByFolder() string { return In(i18n.Locale()).GroupByFolder() }
+
+// GroupByFolder says "Group by folder"
+// in the language of msgs.
+func (msgs Messages) GroupByFolder() string {
+	return Catalog.Format(msgs.locale, "groupByFolder", nil)
+}
+
+// GroupByRecent says "Sort by recent"
+// in the language the app shows.
+func GroupByRecent() string { return In(i18n.Locale()).GroupByRecent() }
+
+// GroupByRecent says "Sort by recent"
+// in the language of msgs.
+func (msgs Messages) GroupByRecent() string {
+	return Catalog.Format(msgs.locale, "groupByRecent", nil)
+}
+
 // SettingsWorkspace says "Workspace boundary"
 // in the language the app shows.
 func SettingsWorkspace() string { return In(i18n.Locale()).SettingsWorkspace() }

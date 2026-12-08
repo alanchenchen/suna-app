@@ -45,6 +45,8 @@ type Screen struct {
 	// chatScroll 是当前会话的滚动状态。
 	chatScroll  chatScroll
 	chatConfirm chatConfirmation
+	// sessionGroupMode 是侧栏的排列方式，只在本次运行内有效。
+	sessionGroupMode sessionGroupMode
 }
 
 // NewScreen 创建主视图。
