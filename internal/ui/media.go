@@ -98,32 +98,23 @@ func isMediaSize(field string) bool {
 	return digits > 0 && !strings.HasSuffix(value, ".")
 }
 
-// v0.32.3 把有序块以换行拼成快照文本。只拆 media 正文开头连续的引用：
-// 首个非引用行起保持原样，后面的引用形文本可能本来就是用户正文。
-func splitMediaSummary(text string) (refs []mediaRef, rest string) {
-	for remaining := text; ; {
-		line, tail, hasTail := strings.Cut(remaining, "\n")
-		ref, ok := parseMediaReference(line)
-		if !ok {
-			return refs, remaining
-		}
-		refs = append(refs, ref)
-		if !hasTail {
-			return refs, ""
-		}
-		remaining = tail
-	}
-}
-
 func mediaFromPart(source protocol.AttachmentRef) mediaRef {
 	ref := mediaRef{Name: source.Name}
-	// 两种来源的 Path 都是绝对路径：拖拽指向原文件，粘贴指向会话附件目录。
-	// 只认 path 来源会让粘贴的图片无法预览。
 	switch source.Kind {
-	case protocol.AttachmentKindPath, protocol.AttachmentKindAttachment:
+	case protocol.AttachmentKindPath:
+		// 拖拽的图片指向原文件，Path 是绝对路径。
 		ref.Source = source.Path
 		if ref.Name == "" && previewablePath("", ref) != "" {
 			ref.Name = filepath.Base(source.Path)
+		}
+	case protocol.AttachmentKindAttachment:
+		// 粘贴的图片已落到会话附件目录，协议只给名字，没有路径。
+		// 拼回 attachment: 前缀，由 previewablePath 按当前会话解析。
+		if ref.Name == "" && source.Path != "" {
+			ref.Name = filepath.Base(source.Path)
+		}
+		if ref.Name != "" {
+			ref.Source = "attachment:" + ref.Name
 		}
 	}
 	switch {

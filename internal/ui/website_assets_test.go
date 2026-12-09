@@ -31,7 +31,7 @@ func TestWebsiteAssets(t *testing.T) {
 	guard.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1", CWD: "/Users/me/projects/suna", Status: protocol.SessionStatusRunning},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "user", Content: copy.publish, Kind: protocol.SnapshotKindText},
+			{Role: "user", Content: copy.publish},
 		},
 	})
 	guard.Timeline().HandleNotification(protocol.Notification{

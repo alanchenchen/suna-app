@@ -102,37 +102,6 @@ func TestParseMediaReference(t *testing.T) {
 }
 
 // 只拆开头的连续图片引用，正文保持原样。
-func TestSplitMediaSummary(t *testing.T) {
-	text := "[image: a.png, source=attachment:a.png]\n[image: b.png, source=attachment:b.png]\n看看这两张图"
-	refs, rest := splitMediaSummary(text)
-	if len(refs) != 2 {
-		t.Fatalf("refs = %d, want 2", len(refs))
-	}
-	if rest != "看看这两张图" {
-		t.Fatalf("rest = %q, want 看看这两张图", rest)
-	}
-}
-
-// 正文里形似引用的行不能被吞掉：只在开头连续匹配时才拆。
-func TestSplitMediaSummaryKeepsBody(t *testing.T) {
-	text := "先看这个\n[image: a.png, source=/abs/a.png]"
-	refs, rest := splitMediaSummary(text)
-	if len(refs) != 0 {
-		t.Fatalf("refs = %d, want 0", len(refs))
-	}
-	if rest != text {
-		t.Fatalf("rest = %q, want original text", rest)
-	}
-}
-
-// 纯正文消息原样返回。
-func TestSplitMediaSummaryPlain(t *testing.T) {
-	refs, rest := splitMediaSummary("你好")
-	if len(refs) != 0 || rest != "你好" {
-		t.Fatalf("refs=%d rest=%q, want 0 and 你好", len(refs), rest)
-	}
-}
-
 // 本地路径可直接预览；attachment: 名只能拼到当前会话的附件目录。
 func TestPreviewablePath(t *testing.T) {
 	local := filepath.Join(t.TempDir(), "a.png")
@@ -212,12 +181,15 @@ func TestLiveMediaAcceptsLocalSourceKinds(t *testing.T) {
 			t.Fatalf("source kind %q: %+v", kind, ref)
 		}
 	}
-	// 拖拽与粘贴都是绝对本地路径，都能预览。
-	for _, kind := range []string{protocol.AttachmentKindPath, protocol.AttachmentKindAttachment} {
-		ref := mediaFromPart(protocol.AttachmentRef{Kind: kind, Path: local})
-		if previewablePath("", ref) != local || ref.Name != "a.png" {
-			t.Fatalf("local ref %q: %+v", kind, ref)
-		}
+	// 拖拽的 path 指向原文件，能直接预览。
+	ref := mediaFromPart(protocol.AttachmentRef{Kind: protocol.AttachmentKindPath, Path: local})
+	if previewablePath("", ref) != local || ref.Name != "a.png" {
+		t.Fatalf("path ref: %+v", ref)
+	}
+	// 粘贴的 attachment 只有名字，按会话附件目录拼回。
+	attached := mediaFromPart(protocol.AttachmentRef{Kind: protocol.AttachmentKindAttachment, Name: "a.png"})
+	if attached.Source != "attachment:a.png" || attached.Name != "a.png" {
+		t.Fatalf("attachment ref: %+v", attached)
 	}
 }
 

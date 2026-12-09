@@ -29,6 +29,24 @@ func TestMergeUpserts(t *testing.T) {
 	}
 }
 
+// 别的客户端删了会话：session.updated 表达不了删除，
+// 不处理会让本地列表一直留着已不存在的行。
+func TestSessionDeletedRemovesFromCatalog(t *testing.T) {
+	s := newStore()
+	s.merge(protocol.SessionInfo{ID: "s1"})
+	s.merge(protocol.SessionInfo{ID: "s2"})
+	s.HandleNotification(protocol.Notification{
+		Method: protocol.NotifySessionDeleted,
+		Params: []byte(`{"session_id":"s1"}`),
+	})
+	if _, ok := s.Lookup("s1"); ok {
+		t.Fatal("deleted session still in catalog")
+	}
+	if _, ok := s.Lookup("s2"); !ok {
+		t.Fatal("unrelated session was removed")
+	}
+}
+
 func TestListOrderStableWhenTimestampsTie(t *testing.T) {
 	s := newStore()
 	for _, id := range []string{"c", "b", "a"} {

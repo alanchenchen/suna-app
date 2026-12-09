@@ -17,7 +17,6 @@ func TestLoadEarlier(t *testing.T) {
 		messages = append(messages, protocol.SnapshotMessage{
 			Role:    "user",
 			Content: fmt.Sprintf("消息 %d", i),
-			Kind:    protocol.SnapshotKindText,
 		})
 	}
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
@@ -68,7 +67,7 @@ func TestNoLoadEarlierWhenFits(t *testing.T) {
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1"},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "user", Content: "只有一条", Kind: protocol.SnapshotKindText},
+			{Role: "user", Content: "只有一条"},
 		},
 	})
 	screen := NewScreen(a, LightTheme())

@@ -33,9 +33,9 @@ func TestSnapshotConversation(t *testing.T) {
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1", CWD: "/Users/me", Status: protocol.SessionStatusIdle},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "user", Content: "帮我看看这个项目的构建为什么失败", Kind: protocol.SnapshotKindText},
-			{Role: "assistant", Content: "我检查了构建配置，问题在于 **构建步骤中没有生成本地化代码**。\n\n补上生成步骤后，`go build ./...` 已通过。", Kind: protocol.SnapshotKindText},
-			{Role: "assistant", Kind: protocol.SnapshotKindText, ObservedTools: []protocol.SnapshotToolLabel{
+			{Role: "user", Content: "帮我看看这个项目的构建为什么失败"},
+			{Role: "assistant", Content: "我检查了构建配置，问题在于 **构建步骤中没有生成本地化代码**。\n\n补上生成步骤后，`go build ./...` 已通过。"},
+			{Role: "assistant", ObservedTools: []protocol.SnapshotToolLabel{
 				// Runtime 写的是 completed/failed/cancelled，不是 done。
 				{Name: "readfile", Intent: "读取构建脚本", Status: "completed"},
 				{Name: "exec", Intent: "运行测试", Status: "completed"},
@@ -52,7 +52,7 @@ func TestSnapshotGuard(t *testing.T) {
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1", CWD: "/Users/me", Status: protocol.SessionStatusRunning},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "user", Content: "发布这个包", Kind: protocol.SnapshotKindText},
+			{Role: "user", Content: "发布这个包"},
 		},
 	})
 	a.Timeline().HandleNotification(protocol.Notification{
@@ -198,8 +198,7 @@ func TestSnapshotImageMessage(t *testing.T) {
 	tl.RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1"},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "user", Kind: protocol.SnapshotKindMedia,
-				Content: "[image: sample.png, image/png, 2.1KB, source=" + sample + "]\n看看这张图"},
+			{Role: "user", Content: "[image: sample.png, image/png, 2.1KB, source=" + sample + "]\n看看这张图"},
 		},
 	})
 

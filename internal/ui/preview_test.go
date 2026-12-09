@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
-	"github.com/alanchenchen/suna-app/internal/timeline"
 	"github.com/alanchenchen/suna-app/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -86,9 +85,13 @@ func TestMixedUserImageRendersAfterSwitchingAwayAndBack(t *testing.T) {
 	if err := a.SendChatMessage(t.Context(), id, "", "sent", messageParts(caption, []attachment{{Path: path, Name: filepath.Base(path)}})); err != nil {
 		t.Fatal(err)
 	}
-	// 模拟公开 attach 投影：图片引用开头的有序输入恢复为 media。
-	server.SetHistory(id, []map[string]any{{"role": "user", "kind": protocol.SnapshotKindMedia,
-		"content": "[image: retained.png, image/png, source=" + path + "]\n" + caption}})
+	// 模拟公开 attach 投影：图片与文字以 parts 恢复，不再靠 Content 字符串。
+	server.SetHistory(id, []map[string]any{{"role": "user",
+		"content": caption,
+		"parts": []map[string]any{
+			{"type": "image", "source": map[string]any{"kind": "path", "path": path, "name": "retained.png", "mime_type": "image/png"}},
+			{"type": "text", "text": caption},
+		}}})
 	if err := a.NewChat(t.Context(), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
@@ -104,45 +107,6 @@ func TestMixedUserImageRendersAfterSwitchingAwayAndBack(t *testing.T) {
 	image := userImageAccess(t, tester, "retained.png")
 	if text, ok := tester.Find(caption); !ok || text.Y <= image.Bounds.Y {
 		t.Fatalf("missing or misplaced caption: %v, image %v", text, image.Bounds)
-	}
-}
-
-func TestUserSnapshotOnlyPreviewsLeadingStrictMedia(t *testing.T) {
-	path, _ := composerTestPNG(t, "test.png", color.RGBA{R: 200, A: 255})
-	ref := func(name string) string { return "[image: " + name + ", image/png, source=" + path + "]" }
-	body := "caption\n" + ref("literal.png")
-	for _, tc := range []struct {
-		name    string
-		kind    protocol.SnapshotMessageKind
-		content string
-		literal string
-		preview bool
-	}{
-		{name: "text-first projection", kind: protocol.SnapshotKindText, content: body, literal: body},
-		{name: "plain reference-shaped text", kind: protocol.SnapshotKindText, content: ref("literal.png"), literal: ref("literal.png")},
-		{name: "kind omitted", content: ref("literal.png"), literal: ref("literal.png")},
-		{name: "media with text suffix", kind: protocol.SnapshotKindMedia, content: ref("test.png") + "\n" + body, literal: body, preview: true},
-		{name: "media with malformed first line", kind: protocol.SnapshotKindMedia, content: ref("literal.png") + " suffix", literal: ref("literal.png") + " suffix"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			tl := timeline.New()
-			tl.RestoreSnapshot(&protocol.SessionSnapshot{Messages: []protocol.SnapshotMessage{{Role: "user", Content: tc.content, Kind: tc.kind}}})
-			v := NewTimelineView()
-			tester := ui.NewTester(func(c *ui.Context) { v.userRow(c, LightTheme(), tl.Entries()[0]) }, 640, 320)
-			tester.SetLocale(LangEnglish)
-			text, ok := tester.Find(tc.literal)
-			if !ok {
-				t.Fatalf("body not rendered verbatim: %q", tester.Texts())
-			}
-			if tc.preview {
-				preview := userImageAccess(t, tester, "test.png")
-				if preview.Bounds.Y >= text.Y {
-					t.Fatalf("leading media preview must precede the body: image=%v text=%v", preview.Bounds, text)
-				}
-			} else if _, ok := tester.AccessByRole(ui.RoleImage, "Image · literal.png"); ok {
-				t.Fatal("interpreted literal user text as a file reference")
-			}
-		})
 	}
 }
 

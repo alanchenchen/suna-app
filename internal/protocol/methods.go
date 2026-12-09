@@ -49,6 +49,7 @@ const (
 	NotifyAgentInteractionResolved = "agent.interaction_resolved"
 	NotifySessionUserMessage       = "session.user_message"
 	NotifySessionUpdated           = "session.updated"
+	NotifySessionDeleted           = "session.deleted"
 	NotifySessionCompactState      = "session.compact_state"
 	NotifyConfigState              = "config.state"
 	NotifyConfigModelsResult       = "config.models_result"

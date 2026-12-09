@@ -68,11 +68,34 @@ func (s *Store) HandleNotification(notification protocol.Notification) bool {
 		s.merge(params.Session)
 		s.notifyChange()
 		return true
+	case protocol.NotifySessionDeleted:
+		// 别的客户端删了会话：session.updated 表达不了删除，
+		// 不处理会让本地列表一直留着已不存在的行。
+		var params protocol.SessionDeletedParams
+		if err := decode(notification.Params, &params); err != nil {
+			return true
+		}
+		s.remove(params.SessionID)
+		s.notifyChange()
+		return true
 	case protocol.NotifySessionUserMessage:
 		// 用户消息由 timeline 消费；这里只标记 catalog 可能变化。
 		return false
 	}
 	return false
+}
+
+// remove 从 catalog 移除一个会话。
+//
+// 只动 catalog：协议不允许删除当前 attached 的会话，所以这里不会
+// 遇到 currentID 命中；若将来变了，由上层按权威快照恢复 attachment。
+func (s *Store) remove(sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	s.mu.Lock()
+	delete(s.sessions, sessionID)
+	s.mu.Unlock()
 }
 
 // merge 按 id 合并一条 catalog 增量，同时更新当前会话的元数据。

@@ -74,6 +74,12 @@ type SessionDeleteResult struct {
 	Deleted bool `json:"deleted"`
 }
 
+// SessionDeletedParams 是 session.deleted 通知的载荷。
+// 只携带 ID：客户端本地已有缓存，按 ID 移除即可。
+type SessionDeletedParams struct {
+	SessionID string `json:"session_id"`
+}
+
 // SessionDetachParams 是 session.detach 的入参。
 type SessionDetachParams struct {
 	SessionID string `json:"session_id"`
@@ -83,19 +89,13 @@ type SessionDetachParams struct {
 // Snapshot
 // ---------------------------------------------------------------------------
 
-// SnapshotMessageKind 标记快照消息的展示语义，与 Role 正交。
-type SnapshotMessageKind string
-
-const (
-	SnapshotKindText  SnapshotMessageKind = "text"
-	SnapshotKindMedia SnapshotMessageKind = "media"
-)
-
 // SnapshotMessage 是当前有效历史的展示投影，不是完整事件录像。
 type SnapshotMessage struct {
-	Role          string              `json:"role"`
-	Content       string              `json:"content"`
-	Kind          SnapshotMessageKind `json:"kind"`
+	Role    string `json:"role"`
+	Content string `json:"content"`
+	// Parts 给出结构化文本与图片块，无需解析 Content 字符串。
+	// 只有含图片的消息携带；无 Parts 时渲染 Content 文本。
+	Parts         []MessagePart       `json:"parts,omitempty"`
 	ToolCalls     []SnapshotToolCall  `json:"tool_calls,omitempty"`
 	ToolCallID    string              `json:"tool_call_id,omitempty"`
 	ToolStatus    string              `json:"tool_status,omitempty"`

@@ -56,8 +56,9 @@ type Entry struct {
 	Text string
 	// UserParts 保留已接受的实时用户消息原始顺序，不把图片降为文本。
 	UserParts []protocol.MessagePart
-	// SnapshotKind 是快照的展示类型，不能从实时消息正文推断。
-	SnapshotKind protocol.SnapshotMessageKind
+	// SnapshotParts 是快照里的结构化块；实时消息用 UserParts。
+	// 两者同形，UI 按同一个渲染路径处理。
+	SnapshotParts []protocol.MessagePart
 	// Streaming 表示该条仍在流式接收，UI 据此显示光标。
 	Streaming bool
 	// StartedAt 是条目开始时间：思考/回复的首个 delta 到达时记录，

@@ -70,8 +70,7 @@ func TestScrollSingleLongReply(t *testing.T) {
 	a := readyApp()
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
 		Messages: []protocol.SnapshotMessage{
-			{Role: "assistant", Kind: protocol.SnapshotKindText,
-				Content: "First paragraph.\n\n" + strings.Repeat("This is a long paragraph that takes up space.\n\n", 35) + "Last paragraph."},
+			{Role: "assistant", Content: "First paragraph.\n\n" + strings.Repeat("This is a long paragraph that takes up space.\n\n", 35) + "Last paragraph."},
 		},
 	})
 	screen := NewScreen(a, LightTheme())
@@ -154,7 +153,7 @@ func TestScrollStreamingFollow(t *testing.T) {
 
 	// 新增一行时也应跟随到最新。
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{Messages: []protocol.SnapshotMessage{
-		{Role: "user", Kind: protocol.SnapshotKindText, Content: "New message."},
+		{Role: "user", Content: "New message."},
 	}})
 	tt.Frame()
 	assertScrollEnd(t, tt, screen, "New message.")
@@ -182,7 +181,7 @@ func TestScrollHistoryPagingKeepsAnchor(t *testing.T) {
 	a := readyApp()
 	messages := make([]protocol.SnapshotMessage, defaultVisibleRows+loadMoreRows+5)
 	for i := range messages {
-		messages[i] = protocol.SnapshotMessage{Role: "user", Kind: protocol.SnapshotKindText, Content: fmt.Sprintf("History message %d", i)}
+		messages[i] = protocol.SnapshotMessage{Role: "user", Content: fmt.Sprintf("History message %d", i)}
 	}
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{Messages: messages})
 	screen := NewScreen(a, LightTheme())
@@ -217,7 +216,7 @@ func TestJumpButtonsHiddenWhenFits(t *testing.T) {
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1"},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "user", Content: "短", Kind: protocol.SnapshotKindText},
+			{Role: "user", Content: "短"},
 		},
 	})
 	screen := NewScreen(a, LightTheme())

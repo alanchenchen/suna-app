@@ -256,8 +256,14 @@ func (v *TimelineView) userRow(c *ui.Context, theme Theme, entry *timeline.Entry
 		Transition(enterTransition()).Justify(ui.End).Children(func() {
 		ui.Column(c).MaxWidthPercent(userBubbleWidth).Padding(10, 14).Radius(12).
 			Background(nrgba(theme.Surface)).Gap(8).Children(func() {
-			if len(entry.UserParts) != 0 {
-				for i, part := range entry.UserParts {
+			// 快照的 Parts 与实时 UserParts 同形：都用结构化块，
+			// 不再从 Content 字符串里拆媒体摘要。
+			parts := entry.UserParts
+			if len(parts) == 0 {
+				parts = entry.SnapshotParts
+			}
+			if len(parts) != 0 {
+				for i, part := range parts {
 					switch part.Type {
 					case "text":
 						userMessageText(c.Key(i), theme, part.Text)
@@ -267,15 +273,7 @@ func (v *TimelineView) userRow(c *ui.Context, theme Theme, entry *timeline.Entry
 				}
 				return
 			}
-			text := entry.Text
-			if entry.SnapshotKind == protocol.SnapshotKindMedia {
-				refs, rest := splitMediaSummary(text)
-				for i, ref := range refs {
-					renderImageAttachment(c.Key(i), theme, ref, &v.viewer, v.sessionID)
-				}
-				text = rest
-			}
-			userMessageText(c, theme, text)
+			userMessageText(c, theme, entry.Text)
 		})
 	})
 }

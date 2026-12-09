@@ -53,10 +53,10 @@ func (t *Timeline) restoreMessage(index int, message protocol.SnapshotMessage) {
 	switch message.Role {
 	case "user":
 		t.append(&Entry{
-			ID:           snapshotID("user", index, message.ToolCallID),
-			Kind:         KindUser,
-			Text:         message.Content,
-			SnapshotKind: message.Kind,
+			ID:            snapshotID("user", index, message.ToolCallID),
+			Kind:          KindUser,
+			Text:          message.Content,
+			SnapshotParts: message.Parts,
 		})
 	case "assistant":
 		if message.Content != "" {

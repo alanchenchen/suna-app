@@ -16,8 +16,8 @@ func TestSnapshotHistoryHasNoDuration(t *testing.T) {
 	tl.RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1"},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "user", Content: "问题", Kind: protocol.SnapshotKindText},
-			{Role: "assistant", Content: "回答", Kind: protocol.SnapshotKindText},
+			{Role: "user", Content: "问题"},
+			{Role: "assistant", Content: "回答"},
 		},
 	})
 
@@ -86,7 +86,7 @@ func TestSnapshotToolHasNoDuration(t *testing.T) {
 	tl.RestoreSnapshot(&protocol.SessionSnapshot{
 		Session: protocol.SessionInfo{ID: "s1"},
 		Messages: []protocol.SnapshotMessage{
-			{Role: "assistant", Kind: protocol.SnapshotKindText, ToolCalls: []protocol.SnapshotToolCall{
+			{Role: "assistant", ToolCalls: []protocol.SnapshotToolCall{
 				{ID: "t1", Name: "exec"},
 			}},
 		},

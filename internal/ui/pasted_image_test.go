@@ -32,11 +32,15 @@ func TestPastedImagePreviewsAfterSwitchingBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Runtime 的 attachment 摘要形状：只有名字，没有路径。
-	summary := "[image: " + name + ", image/png, source=attachment:" + name + "]"
+	// Runtime 的 attachment 引用：只有名字，没有路径。
 	tl := timeline.New()
 	tl.RestoreSnapshot(&protocol.SessionSnapshot{Messages: []protocol.SnapshotMessage{{
-		Role: "user", Kind: protocol.SnapshotKindMedia, Content: summary + "\n看图",
+		Role:    "user",
+		Content: "看图",
+		Parts: []protocol.MessagePart{
+			{Type: "image", Source: protocol.AttachmentRef{Kind: "attachment", Name: name, MimeType: "image/png"}},
+			{Type: "text", Text: "看图"},
+		},
 	}}})
 	v := NewTimelineView()
 	v.sessionID = sessionID
@@ -70,7 +74,7 @@ func TestPastedImageDoesNotEscapeSessionDir(t *testing.T) {
 	summary := "[image: " + name + ", image/png, source=attachment:" + name + "]"
 	tl := timeline.New()
 	tl.RestoreSnapshot(&protocol.SessionSnapshot{Messages: []protocol.SnapshotMessage{{
-		Role: "user", Kind: protocol.SnapshotKindMedia, Content: summary,
+		Role: "user", Content: summary,
 	}}})
 	v := NewTimelineView()
 	v.sessionID = current

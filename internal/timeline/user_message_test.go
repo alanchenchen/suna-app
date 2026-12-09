@@ -58,21 +58,3 @@ func TestIncomingUserPartsPreserveImagesEvenWithoutName(t *testing.T) {
 		t.Fatalf("mixed parts = %#v", got[1].UserParts)
 	}
 }
-
-func TestUserSnapshotRetainsAuthoritativeKind(t *testing.T) {
-	tl := New()
-	const ref = "[image: photo.png, source=/example/photo.png]"
-	tl.RestoreSnapshot(&protocol.SessionSnapshot{Messages: []protocol.SnapshotMessage{
-		{Role: "user", Kind: protocol.SnapshotKindText, Content: ref},
-		{Role: "user", Kind: protocol.SnapshotKindMedia, Content: ref},
-	}})
-	got := tl.Entries()
-	if len(got) != 2 || got[0].SnapshotKind != protocol.SnapshotKindText || got[1].SnapshotKind != protocol.SnapshotKindMedia {
-		t.Fatalf("lost snapshot kinds: %+v", got)
-	}
-	for _, row := range got {
-		if row.Kind != KindUser || row.UserParts != nil || row.Text != ref {
-			t.Fatalf("changed snapshot role or content: %+v", row)
-		}
-	}
-}

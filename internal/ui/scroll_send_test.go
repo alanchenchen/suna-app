@@ -19,8 +19,7 @@ func TestScrollReturnsToEndAfterSending(t *testing.T) {
 	messages := make([]protocol.SnapshotMessage, defaultVisibleRows+loadMoreRows+5)
 	for i := range messages {
 		messages[i] = protocol.SnapshotMessage{
-			Role: "user", Kind: protocol.SnapshotKindText,
-			Content: fmt.Sprintf("History message %d", i),
+			Role: "user", Content: fmt.Sprintf("History message %d", i),
 		}
 	}
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
@@ -70,8 +69,7 @@ func TestScrollReturnsToEndAfterSteering(t *testing.T) {
 	messages := make([]protocol.SnapshotMessage, defaultVisibleRows+loadMoreRows+5)
 	for i := range messages {
 		messages[i] = protocol.SnapshotMessage{
-			Role: "user", Kind: protocol.SnapshotKindText,
-			Content: fmt.Sprintf("History message %d", i),
+			Role: "user", Content: fmt.Sprintf("History message %d", i),
 		}
 	}
 	a.Timeline().RestoreSnapshot(&protocol.SessionSnapshot{
