@@ -83,8 +83,12 @@ func (s *Screen) sidebarHeader(c *ui.Context, theme Theme, msg locales.Messages)
 
 // sessionGroups 按当前模式排列会话。
 //
-// 最近活动模式沿用 Store.List 的顺序（当前会话固定首位）；
-// 分组模式先按活动时间重排，再按目录分组。
+// 不分组时直接用 Store.List 的顺序：它把当前会话固定在首位，
+// 其余按最近活动排，正在看的那行不会因为 updated_at 变化而跳走。
+//
+// 分组时不能沿用那个顺序：当前会话被提到首位，它所在的组也跟着
+// 排到最前，切一次会话整个列表就重排。这里按 updated_at 重排后分组，
+// 组的位置只由目录决定，与当前选中哪个会话无关。
 func (s *Screen) sessionGroups(sessions *session.Store) []sessionGroup {
 	list := sessions.List()
 	if s.sessionGroupMode == sessionGroupCWD {
@@ -132,7 +136,7 @@ func (s *Screen) sessionRow(c *ui.Context, theme Theme, msg locales.Messages, in
 					ui.Text(c, label).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).
 						FontSize(metaFontSize).TextColor(nrgba(theme.Text))
 				})
-				if meta := sessionMeta(msg, info, s.sessionGroupMode, c.Now()); meta != "" {
+				if meta := sessionMeta(msg, info, s.sessionGroupMode, label, c.Now()); meta != "" {
 					ui.Text(c, meta).SingleLine().Ellipsis("…").FontSize(11).
 						TextColor(nrgba(theme.TextFaint))
 				}

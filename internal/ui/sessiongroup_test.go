@@ -87,11 +87,11 @@ func TestSessionMeta(t *testing.T) {
 	now := time.Date(2026, 12, 8, 15, 0, 0, 0, time.UTC)
 	info := protocol.SessionInfo{CWD: "/work/one", UpdatedAt: "2026-12-08T14:00:00Z"}
 
-	recent := sessionMeta(msg, info, sessionGroupRecent, now)
+	recent := sessionMeta(msg, info, sessionGroupRecent, "one", now)
 	if recent == "" || recent == msg.TimeHoursAgo("1") {
 		t.Fatalf("recent meta = %q, want folder and time", recent)
 	}
-	grouped := sessionMeta(msg, info, sessionGroupCWD, now)
+	grouped := sessionMeta(msg, info, sessionGroupCWD, "one", now)
 	if grouped != msg.TimeHoursAgo("1") {
 		t.Fatalf("grouped meta = %q, want time only", grouped)
 	}

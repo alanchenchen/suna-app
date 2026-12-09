@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,8 +33,8 @@ type sessionGroup struct {
 
 // groupSessions 按模式排列会话。
 //
-// 分组模式下当前会话不再强制置顶：置顶会把它所在的组拉到最上面，
-// 目录顺序就乱了。当前会话靠高亮和左侧标记区分。
+// 这里不重排：组与组内的顺序完全沿用传入的列表。调用方负责给一个
+// 与当前选中会话无关的稳定顺序，否则切会话时整张列表会重排。
 func groupSessions(list []protocol.SessionInfo, mode sessionGroupMode) []sessionGroup {
 	if len(list) == 0 {
 		return nil
@@ -41,8 +42,7 @@ func groupSessions(list []protocol.SessionInfo, mode sessionGroupMode) []session
 	if mode == sessionGroupRecent {
 		return []sessionGroup{{sessions: list}}
 	}
-	// 组按组内最近活动倒序；组内同样倒序。list 已按 UpdatedAt 排过，
-	// 首次出现的顺序就是组的顺序。
+	// 组按首次出现的顺序排列，组内保持传入顺序。
 	index := make(map[string]int, len(list))
 	groups := make([]sessionGroup, 0, 4)
 	for _, info := range list {
@@ -106,11 +106,13 @@ func relativeSessionTime(msg locales.Messages, value string, now time.Time) stri
 // sessionMeta 返回会话行第二行的内容：目录与最近活动时间。
 //
 // 分组模式下目录已经在组标题里，只显示时间，避免每行重复同一路径。
-func sessionMeta(msg locales.Messages, info protocol.SessionInfo, mode sessionGroupMode, now time.Time) string {
+// 不分组时只给目录最后一段：完整路径在侧栏宽度下会把时间挤掉，
+// 而时间正是这一行要回答的问题。
+func sessionMeta(msg locales.Messages, info protocol.SessionInfo, mode sessionGroupMode, label string, now time.Time) string {
 	parts := make([]string, 0, 2)
 	if mode == sessionGroupRecent {
-		if cwd := strings.TrimSpace(info.CWD); cwd != "" {
-			parts = append(parts, displayCWD(cwd))
+		if short := shortCWD(info.CWD, label); short != "" {
+			parts = append(parts, short)
 		}
 	}
 	if updated := relativeSessionTime(msg, info.UpdatedAt, now); updated != "" {
@@ -119,7 +121,34 @@ func sessionMeta(msg locales.Messages, info protocol.SessionInfo, mode sessionGr
 	return strings.Join(parts, " · ")
 }
 
-// sortSessionsByActivity 按最近活动倒序，供分组前使用。
+// shortCWD 返回行内用的短目录：只保留最后一段。
+//
+// 会话没有自定义标题时，标题本身就是这一段；再写一遍等于占掉时间的位置，
+// 所以此时多带一级父目录，既避开重复，也能分开两个同名的目录。
+func shortCWD(cwd, label string) string {
+	cwd = strings.TrimSpace(cwd)
+	if cwd == "" {
+		return ""
+	}
+	base := filepath.Base(cwd)
+	if base == "." || base == string(filepath.Separator) || base == "" {
+		return displayCWD(cwd)
+	}
+	if base != label {
+		return base
+	}
+	parent := filepath.Base(filepath.Dir(cwd))
+	if parent == "." || parent == string(filepath.Separator) || parent == "" {
+		return base
+	}
+	// 用 / 而不是 filepath.Join：这是展示文本，两侧分隔符要一致。
+	return parent + "/" + base
+}
+
+// sortSessionsByActivity 按最近活动倒序。
+//
+// 分组前用它抹掉 Store.List 把当前会话提前的影响：组的位置只该由
+// 目录决定，不能因为切了个会话就重排。
 func sortSessionsByActivity(list []protocol.SessionInfo) []protocol.SessionInfo {
 	out := append([]protocol.SessionInfo(nil), list...)
 	sort.SliceStable(out, func(i, j int) bool {
