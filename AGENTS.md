@@ -72,6 +72,7 @@ internal/version       构建版本
 - 始终处理 loading、empty、error、disconnected、permission、unsupported。
 - idiomatic Go：`context.Context`、明确 timeout、取消、有限缓冲、backpressure、可分类错误；每个 goroutine 能说明启动者、退出条件、channel 所有者与锁。
 - 默认值、超时、路径、监听地址、权限规则集中在所属层。
+- 优先复用 Go 标准库与 MyGo 内置能力，不重写已有实现：路径用 `path/filepath`（`VolumeName`、`FromSlash`、`Join`），字符串用 `strings`（`Cut`、`CutPrefix`、`FieldsFuncSeq`），切片用 `slices`（`Contains`、`Clone`、`SortFunc`），JSON 用 `encoding/json`；UI 控件、动效、无障碍、剪贴板、文件拖放、菜单先查 MyGo 是否已有。手写前先说明标准库为何不满足（如需要跨平台语义而运行时平台不同）。
 - 不加旧逻辑兜底，除非有迁移需求并注释说明；不为假想扩展预建 interface 或抽象。
 - 公开仓库不得出现真实或仿真的凭据、私有 provider、内部域名、模型 ref；用 `<API_KEY>`、`example-provider`、`https://api.example.com` 等占位符。
 
