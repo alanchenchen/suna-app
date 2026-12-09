@@ -375,10 +375,8 @@ func (s *Screen) switchModel(ref string) {
 
 // shortModelRef 把 "provider/model" 截成只显示模型名。
 func shortModelRef(ref string) string {
-	for i := 0; i < len(ref); i++ {
-		if ref[i] == '/' {
-			return ref[i+1:]
-		}
+	if _, model, ok := strings.Cut(ref, "/"); ok {
+		return model
 	}
 	return ref
 }

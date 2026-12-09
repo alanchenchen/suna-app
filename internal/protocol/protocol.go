@@ -5,7 +5,10 @@
 // 以保证 Runtime 协议向前兼容时 App 不会因新增字段而失败。
 package protocol
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // Request 是客户端发起的 JSON-RPC request。
 // id 必须是整数：Runtime 当前不支持 string id。
@@ -86,26 +89,17 @@ type Catalog struct {
 }
 
 // HasMethod 报告 Runtime 是否声明了指定方法。
-func (c Catalog) HasMethod(name string) bool { return contains(c.Methods, name) }
+func (c Catalog) HasMethod(name string) bool { return slices.Contains(c.Methods, name) }
 
 // HasNotification 报告 Runtime 是否声明了指定通知。
-func (c Catalog) HasNotification(name string) bool { return contains(c.Notifications, name) }
+func (c Catalog) HasNotification(name string) bool { return slices.Contains(c.Notifications, name) }
 
 // HasFeature 报告 Runtime 是否声明了指定细粒度能力。
-func (c Catalog) HasFeature(name string) bool { return contains(c.Features, name) }
+func (c Catalog) HasFeature(name string) bool { return slices.Contains(c.Features, name) }
 
 // Limits 是 Runtime 声明的资源上限。
 type Limits struct {
 	MaxToolResultBytes  *int `json:"max_tool_result_bytes,omitempty"`
 	MaxSteeringMessages *int `json:"max_steering_messages,omitempty"`
 	MaxSteeringBytes    *int `json:"max_steering_bytes,omitempty"`
-}
-
-func contains(items []string, want string) bool {
-	for _, item := range items {
-		if item == want {
-			return true
-		}
-	}
-	return false
 }
