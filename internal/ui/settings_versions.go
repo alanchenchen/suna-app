@@ -64,32 +64,33 @@ func (v *settingsVersions) notes() string {
 
 const appUpdateToastID = "settings-app-update"
 
-// 关于页的版本行。
+// 关于页。
 //
-// 设计取向：版本号是"查得到"的信息，不是要读的正文。所以值用等宽、
-// 可选中复制，状态用图标 + 颜色区分，操作放在行尾，不挤在标签旁边。
-// 三处信息（App / Runtime / 更新记录）共用同一套行结构，避免每块
-// 各画一套间距。
+// 设计取向：版本是"查得到"的信息。两块分组各有自己的标题，组内只有
+// 标签与值，不再重复一遍组名；更新记录是 App 的一部分，放在 App 组内，
+// 而不是夹在两块之间当第三块。
 
-// versionCard 是一块带标题的信息卡。
+// versionGroup 是一块带标题的分组。
 //
-// 卡片只做视觉分组，不带交互：点卡片本身不该触发任何事。
-func versionCard(c *ui.Context, theme Theme, title string, rows func()) {
-	ui.Column(c).FillWidth().Gap(2).Padding(12).Radius(10).
-		Background(nrgba(theme.Surface)).Children(func() {
-		ui.Text(c, title).FontSize(hintFontSize).Bold().TextColor(nrgba(theme.TextMuted))
-		rows()
+// 分组只做视觉边界，不带交互：点分组本身不该触发任何事。
+func versionGroup(c *ui.Context, theme Theme, title string, rows func()) {
+	ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Text(c, title).FontSize(hintFontSize).Bold().
+			TextColor(nrgba(theme.TextMuted)).Padding(0, 2)
+		ui.Column(c).FillWidth().Padding(12).Gap(4).Radius(10).
+			Background(nrgba(theme.Surface)).Children(rows)
 	})
 }
 
 // versionLine 绘制「标签 —— 值 —— 操作」一行。
 //
-// value 用等宽字体：版本号里的数字和点需要对齐，比例字体下会抖。
+// 标签定宽、值紧跟其后：短标签配长值时不把值推到行尾，
+// 读起来是「版本 0.3.3」而不是两列。操作仍在行尾。
 func versionLine(c *ui.Context, theme Theme, label, value string, trailing func()) {
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Padding(2, 0).Children(func() {
-		ui.Text(c, label).FontSize(metaFontSize).TextColor(nrgba(theme.Text)).Grow(1).MinWidth(0)
+	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, label).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted)).Shrink(0)
 		ui.Text(c, value).FontSize(metaFontSize).Font("monospace").
-			TextColor(nrgba(theme.TextMuted)).Selectable()
+			TextColor(nrgba(theme.Text)).Selectable().Grow(1).MinWidth(0)
 		if trailing != nil {
 			trailing()
 		}
@@ -110,41 +111,42 @@ func statusDot(c *ui.Context, theme Theme, kind string) {
 	ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(nrgba(ink))
 }
 
-// appVersionCard 绘制 App 版本与更新状态。
-func (s *Settings) appVersionCard(c *ui.Context, theme Theme, msg locales.Messages) {
+// appVersionGroup 绘制 App 版本、更新状态与更新记录。
+func (s *Settings) appVersionGroup(c *ui.Context, theme Theme, msg locales.Messages) {
 	v := &s.versions
 	u := v.opts.Updater
-	if u == nil {
-		versionCard(c, theme, msg.SettingsAppVersion(), func() {
-			versionLine(c, theme, msg.SettingsAppVersion(), CurrentVersion(), nil)
-		})
-		return
-	}
-	state := u.snapshot()
-	enabled := u.Enabled()
-	versionCard(c, theme, msg.SettingsAppVersion(), func() {
+	versionGroup(c, theme, msg.SettingsAboutApp(), func() {
 		var trailing func()
-		if enabled && (state.state == UpdateIdle || state.state == UpdateChecking) {
-			trailing = func() {
-				if quietTextAction(c, theme, msg.ActionCheckAppUpdate(), v.cancel == nil && s.update != nil && !s.closed).Clicked() {
-					c.CloseToast(appUpdateToastID)
-					s.checkAppUpdate(u)
+		if u != nil {
+			state := u.snapshot()
+			if u.Enabled() && (state.state == UpdateIdle || state.state == UpdateChecking) {
+				trailing = func() {
+					if quietTextAction(c, theme, msg.ActionCheckAppUpdate(), v.cancel == nil && s.update != nil && !s.closed).Clicked() {
+						c.CloseToast(appUpdateToastID)
+						s.checkAppUpdate(u)
+					}
 				}
 			}
 		}
-		versionLine(c, theme, msg.SettingsAppVersion(), CurrentVersion(), trailing)
-
-		if !enabled {
-			ui.Text(c, msg.UpdateDisabled()).FillWidth().Padding(2, 0).
+		versionLine(c, theme, msg.SettingsVersionLabel(), CurrentVersion(), trailing)
+		if u == nil {
+			s.releaseNotesRow(c, theme, msg)
+			return
+		}
+		state := u.snapshot()
+		if !u.Enabled() {
+			ui.Text(c, msg.UpdateDisabled()).FillWidth().
 				FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+			s.releaseNotesRow(c, theme, msg)
 			return
 		}
 		if state.state == UpdateChecking || (state.state == UpdateIdle && v.cancel != nil) {
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Padding(2, 0).Children(func() {
+			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				statusDot(c, theme, "busy")
 				ui.Text(c, msg.UpdateChecking()).Role(ui.RoleStatus).
 					FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			})
+			s.releaseNotesRow(c, theme, msg)
 			return
 		}
 		install := v.opts.InstallAppUpdate
@@ -153,21 +155,59 @@ func (s *Settings) appVersionCard(c *ui.Context, theme Theme, msg locales.Messag
 		}
 		// 可用更新是这个页面上唯一需要用户动手的事，给一行独立强调。
 		if state.state == UpdateAvailable || state.state == UpdateFailed {
-			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Padding(6, 0, 0, 0).Children(func() {
+			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Padding(2, 0).Children(func() {
 				ui.Text(c, msg.UpdateAvailable(state.version)).FontSize(metaFontSize).
 					TextColor(nrgba(theme.Text)).Grow(1).MinWidth(0)
 				if actionCursor(ui.Button(c, msg.ActionInstallRestart()).Disabled(install == nil), install != nil).Clicked() {
 					install()
 				}
 			})
+			s.releaseNotesRow(c, theme, msg)
 			return
 		}
 		u.updateBanner(c, theme, state, install)
+		s.releaseNotesRow(c, theme, msg)
 	})
 }
 
-// runtimeVersionCard 绘制 Runtime 版本与归属。
-func (s *Settings) runtimeVersionCard(c *ui.Context, theme Theme, msg locales.Messages) {
+// releaseNotesRow 是分组内的一行：展开箭头 + 更新记录。
+//
+// 默认收起：关于页是查版本的地方，展开长 Markdown 会把下面内容推远。
+func (s *Settings) releaseNotesRow(c *ui.Context, theme Theme, msg locales.Messages) {
+	notes := s.versions.notes()
+	if notes == "" {
+		return
+	}
+	expanded := s.versions.notesOpen
+	trigger := ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(msg.ReleaseNotes()).Expanded(expanded).
+		FillWidth().Radius(6).Padding(2, 0).Cursor(ui.CursorPointer).
+		OnClick(func() { s.versions.notesOpen = !s.versions.notesOpen })
+	trigger.Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+			// 箭头占位与标签同宽，让「更新记录」和上面的「版本」左对齐。
+			ui.Box(c).Size(12, 12).Shrink(0).Children(func() {
+				disclosureChevron(c, theme, expanded)
+			})
+			ui.Text(c, msg.ReleaseNotes()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+		})
+	})
+	if !expanded {
+		return
+	}
+	ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Scrollbars(true).Focusable().
+		Label(msg.ReleaseNotes()).Children(func() {
+		markdown.View(c, notes, &markdown.Options{
+			Theme: &markdown.Theme{
+				FontSize: hintFontSize, Text: nrgba(theme.TextMuted),
+				Strong: nrgba(theme.Text), BlockSpacing: 0.4,
+			},
+			Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
+		})
+	})
+}
+
+// runtimeVersionGroup 绘制 Runtime 版本与归属。
+func (s *Settings) runtimeVersionGroup(c *ui.Context, theme Theme, msg locales.Messages) {
 	hello := s.app.Hello()
 	version := msg.SettingsRuntimeNotConnected()
 	if hello != nil {
@@ -180,7 +220,7 @@ func (s *Settings) runtimeVersionCard(c *ui.Context, theme Theme, msg locales.Me
 	if get := s.versions.opts.Runtime; get != nil && (hello != nil || s.app.Status() == app.StatusIncompatible || s.app.RuntimeUpdate().Phase != "") {
 		info = get(hello, msg)
 	}
-	versionCard(c, theme, msg.SettingsRuntimeVersion(), func() {
+	versionGroup(c, theme, msg.SettingsAboutRuntime(), func() {
 		var trailing func()
 		if info.Action != nil && info.ActionLabel != "" {
 			trailing = func() {
@@ -190,9 +230,9 @@ func (s *Settings) runtimeVersionCard(c *ui.Context, theme Theme, msg locales.Me
 			}
 		}
 		if info.RevealDir == "" {
-			versionLine(c, theme, msg.SettingsRuntimeVersion(), version, trailing)
+			versionLine(c, theme, msg.SettingsVersionLabel(), version, trailing)
 		} else {
-			versionLine(c, theme, msg.SettingsRuntimeVersion(), version, func() {
+			versionLine(c, theme, msg.SettingsVersionLabel(), version, func() {
 				if trailing != nil {
 					trailing()
 				}
@@ -215,68 +255,23 @@ func (s *Settings) runtimeVersionCard(c *ui.Context, theme Theme, msg locales.Me
 		}
 		// 托管安装不解释归属：用户不需要知道是谁装的，只需要知道能用。
 		if info.Ownership == SettingsRuntimeExternal {
-			ui.Text(c, msg.SettingsRuntimeExternal()).FillWidth().Padding(2, 0).
+			ui.Text(c, msg.SettingsRuntimeExternal()).FillWidth().
 				FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
 		}
 		if info.Hint != "" {
-			ui.Text(c, info.Hint).FillWidth().Padding(2, 0).
+			ui.Text(c, info.Hint).FillWidth().
 				FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
 		}
 	})
 }
 
-// releaseNotesCard 绘制当前版本的更新记录。
-//
-// 默认收起：关于页是查版本的地方，展开长 Markdown 会把下面内容推远。
-// 内容来自随包发布的 CHANGELOG.md，与 Release 正文同源，不请求网络。
-func (s *Settings) releaseNotesCard(c *ui.Context, theme Theme, msg locales.Messages) {
-	notes := s.versions.notes()
-	if notes == "" {
-		return
-	}
-	expanded := s.versions.notesOpen
-	ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(msg.ReleaseNotes()).Expanded(expanded).
-		AlignSelf(ui.Start).Radius(6).Padding(6, 10).Cursor(ui.CursorPointer).
-		OnClick(func() { s.versions.notesOpen = !s.versions.notesOpen }).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-			disclosureChevron(c, theme, expanded)
-			ui.Text(c, msg.ReleaseNotes()).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
-		})
-	})
-	if !expanded {
-		return
-	}
-	ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Scrollbars(true).Focusable().
-		Label(msg.ReleaseNotes()).Children(func() {
-		markdown.View(c, notes, &markdown.Options{
-			Theme: &markdown.Theme{
-				FontSize: hintFontSize, Text: nrgba(theme.TextMuted),
-				Strong: nrgba(theme.Text), BlockSpacing: 0.4,
-			},
-			Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
-		})
-	})
-}
-
+// versionsSection 绘制关于页的版本区。
 func (s *Settings) versionsSection(c *ui.Context, theme Theme) {
 	msg := locales.In(c.Locale())
-	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		s.appVersionCard(c, theme, msg)
-		s.releaseNotesCard(c, theme, msg)
-		s.runtimeVersionCard(c, theme, msg)
+	ui.Column(c).FillWidth().Gap(18).Children(func() {
+		s.appVersionGroup(c, theme, msg)
+		s.runtimeVersionGroup(c, theme, msg)
 	})
-}
-
-// disclosureChevron 绘制展开/收起箭头：收起指向右，展开指向下。
-//
-// 用 SVG 而不是 Painter.Line：Draw 回调里拿到的矩形在紧凑行内可能不足
-// 一个像素，手画线会整条消失。
-func disclosureChevron(c *ui.Context, theme Theme, expanded bool) {
-	icon := chevronRightIcon
-	if expanded {
-		icon = chevronDownIcon
-	}
-	ui.Icon(c, icon).Role(ui.RoleNone).Size(12, 12).Shrink(0).TextColor(nrgba(theme.TextMuted))
 }
 
 // checkAppUpdate 由当前窗口管理手动检查的 context；若加入启动检查，关闭窗口只取消等待。
@@ -329,4 +324,14 @@ func (v *settingsVersions) showFeedback(c *ui.Context) {
 	c.AddToast(toast)
 }
 
-// versionsSection 绘制关于页的版本区。
+// disclosureChevron 绘制展开/收起箭头：收起指向右，展开指向下。
+//
+// 用 SVG 而不是 Painter.Line：Draw 回调里拿到的矩形在紧凑行内可能不足
+// 一个像素，手画线会整条消失。
+func disclosureChevron(c *ui.Context, theme Theme, expanded bool) {
+	icon := chevronRightIcon
+	if expanded {
+		icon = chevronDownIcon
+	}
+	ui.Icon(c, icon).Role(ui.RoleNone).Size(12, 12).Shrink(0).TextColor(nrgba(theme.TextMuted))
+}

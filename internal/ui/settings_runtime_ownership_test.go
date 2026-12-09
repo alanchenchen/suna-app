@@ -18,7 +18,7 @@ func TestRuntimeOwnershipOnlyExplainedWhenExternal(t *testing.T) {
 			Runtime: func(_ *protocol.HelloResult, _ locales.Messages) SettingsRuntimeInfo { return info },
 		})
 		tester := ui.NewTester(func(c *ui.Context) {
-			s.runtimeVersionCard(c, LightTheme(), msg)
+			s.runtimeVersionGroup(c, LightTheme(), msg)
 		}, 460, 160)
 		tester.SetLocale("zh-Hans")
 		tester.Frame()
@@ -29,7 +29,7 @@ func TestRuntimeOwnershipOnlyExplainedWhenExternal(t *testing.T) {
 	if managed.HasText(msg.SettingsRuntimeManaged()) {
 		t.Fatalf("managed Runtime explained itself: %q", managed.Texts())
 	}
-	if !managed.HasText(msg.SettingsRuntimeVersion()) {
+	if !managed.HasText(msg.SettingsAboutRuntime()) {
 		t.Fatalf("version label missing: %q", managed.Texts())
 	}
 

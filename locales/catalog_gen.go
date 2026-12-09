@@ -846,24 +846,34 @@ func (msgs Messages) SettingsAbout() string {
 	return Catalog.Format(msgs.locale, "settingsAbout", nil)
 }
 
-// SettingsAppVersion says "App version"
+// SettingsAboutApp says "App"
 // in the language the app shows.
-func SettingsAppVersion() string { return In(i18n.Locale()).SettingsAppVersion() }
+func SettingsAboutApp() string { return In(i18n.Locale()).SettingsAboutApp() }
 
-// SettingsAppVersion says "App version"
+// SettingsAboutApp says "App"
 // in the language of msgs.
-func (msgs Messages) SettingsAppVersion() string {
-	return Catalog.Format(msgs.locale, "settingsAppVersion", nil)
+func (msgs Messages) SettingsAboutApp() string {
+	return Catalog.Format(msgs.locale, "settingsAboutApp", nil)
 }
 
-// SettingsRuntimeVersion says "Runtime version"
+// SettingsAboutRuntime says "Runtime"
 // in the language the app shows.
-func SettingsRuntimeVersion() string { return In(i18n.Locale()).SettingsRuntimeVersion() }
+func SettingsAboutRuntime() string { return In(i18n.Locale()).SettingsAboutRuntime() }
 
-// SettingsRuntimeVersion says "Runtime version"
+// SettingsAboutRuntime says "Runtime"
 // in the language of msgs.
-func (msgs Messages) SettingsRuntimeVersion() string {
-	return Catalog.Format(msgs.locale, "settingsRuntimeVersion", nil)
+func (msgs Messages) SettingsAboutRuntime() string {
+	return Catalog.Format(msgs.locale, "settingsAboutRuntime", nil)
+}
+
+// SettingsVersionLabel says "Version"
+// in the language the app shows.
+func SettingsVersionLabel() string { return In(i18n.Locale()).SettingsVersionLabel() }
+
+// SettingsVersionLabel says "Version"
+// in the language of msgs.
+func (msgs Messages) SettingsVersionLabel() string {
+	return Catalog.Format(msgs.locale, "settingsVersionLabel", nil)
 }
 
 // SettingsRuntimeReveal says "Show Runtime {version} in a folder"
