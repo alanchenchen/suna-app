@@ -34,6 +34,11 @@ func resolveMDLink(target, cwd string) mdLink {
 	if strings.HasPrefix(target, "#") {
 		return mdLink{}
 	}
+	// Windows 盘符路径会被 url.Parse 当成 scheme（C:\a 的 scheme 是 "c"），
+	// 必须先按本机路径处理。
+	if hasDrivePrefix(target) {
+		return mdLink{path: filepath.Clean(filepath.FromSlash(target))}
+	}
 	if u, err := url.Parse(target); err == nil && u.Scheme != "" {
 		switch strings.ToLower(u.Scheme) {
 		case "http", "https", "mailto":
@@ -63,19 +68,36 @@ func resolveMDLink(target, cwd string) mdLink {
 	return mdLink{path: filepath.Clean(path)}
 }
 
+// hasDrivePrefix 报告 s 是否以 Windows 盘符开头，如 "C:\\a" 或 "C:/a"。
+func hasDrivePrefix(s string) bool {
+	if len(s) < 3 || s[1] != ':' {
+		return false
+	}
+	c := s[0]
+	if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+		return false
+	}
+	return s[2] == '\\' || s[2] == '/'
+}
+
 // fileURLPath 把 file:// 链接的路径部分转成本机路径。
 //
-// Windows 上 file:///C:/a 的 Path 是 "/C:/a"，前面的斜杠要去掉；
-// file://server/share/a 的 Host 是主机名，要拼回 UNC 路径。
+// file:///C:/a 的 Path 是 "/C:/a"，盘符前的斜杠要去掉；
+// file://C:/a 的 Host 是盘符本身，不是主机名；
+// file://server/share/a 的 Host 才是主机名，要拼回 UNC 路径。
 func fileURLPath(u *url.URL) string {
 	if u.Path == "" {
 		return ""
 	}
 	path := filepath.FromSlash(u.Path)
 	if u.Host != "" {
+		// 盘符形式的 Host 直接拼回路径，不当主机名。
+		if hasDrivePrefix(u.Host + "/") {
+			return filepath.Clean(u.Host + path)
+		}
 		return `\\` + u.Host + path
 	}
-	// Windows 上剥掉盘符前的多余分隔符：/C:/a → C:/a。
+	// 剥掉盘符前的多余分隔符：/C:/a → C:/a。
 	if vol := filepath.VolumeName(strings.TrimPrefix(path, string(filepath.Separator))); vol != "" {
 		path = strings.TrimPrefix(path, string(filepath.Separator))
 	}
