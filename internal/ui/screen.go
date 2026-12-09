@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/app"
@@ -329,7 +330,10 @@ func (s *Screen) modelButton(c *ui.Context, theme Theme) {
 		}
 		for _, model := range models {
 			ref := model.Ref()
-			entry := m.Item(shortModelRef(ref)).ID(ref).Trailing(model.Provider).Radio(!followDefault && ref == current)
+			selected := !followDefault && ref == current
+			// 单选标记在浅色主题下只有 4px 圆点，选中与否几乎看不出。
+			// 改用对勾（描边更重），provider 降为副标题。
+			entry := m.Item(shortModelRef(ref)).ID(ref).Subtitle(model.Provider).Checked(selected)
 			if entry.Chosen() {
 				s.switchModel(ref)
 			}
@@ -385,7 +389,7 @@ func (s *Screen) body(c *ui.Context, theme Theme) {
 	tail := s.liveTail(theme)
 
 	ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
-		if s.composer.stagedChat || (!tl.HasEntries() && runStatusLabel(tl.Run()) == "" && tl.Interaction() == nil && s.app.CurrentSessionID() == "") {
+		if s.composer.stagedChat || (!tl.HasEntries() && (tl.Run() == nil || !tl.Run().Active()) && tl.Interaction() == nil && s.app.CurrentSessionID() == "") {
 			if !s.composer.stagedChat && s.tl.historySource != nil {
 				s.tl.resetHistory()
 				s.chatScroll = chatScroll{}
@@ -395,7 +399,6 @@ func (s *Screen) body(c *ui.Context, theme Theme) {
 		}
 		padding := s.contentPadding(c)
 		s.chatScroll.view(c, theme, padding, s.app.CurrentSessionID(), s.tl, tl, tail)
-		s.interaction(c, theme, padding)
 		ui.Column(c).FillWidth().Shrink(0).Padding(4, 0, 16, 0).Children(func() {
 			s.composerDock(c, theme, false, padding)
 		})
@@ -535,14 +538,7 @@ func (s *Screen) suggestions(c *ui.Context, theme Theme) {
 	})
 }
 
-// interaction 绘制挂起中的决策卡。
-func (s *Screen) interaction(c *ui.Context, theme Theme, padding float32) {
-	pending := s.app.Timeline().Interaction()
-	if pending == nil {
-		return
-	}
-	s.card.View(c, theme, padding, pending, s.reply)
-}
+// interaction 已并入输入卡（composerDock），不再单独绘制。
 
 // toastView 绘制短暂提示。
 func (s *Screen) toastView(c *ui.Context, theme Theme) {
@@ -563,6 +559,22 @@ func (s *Screen) showToast(message string) {
 // the view clears it only after Runtime accepts the message.
 func (s *Screen) submit(text string) {
 	a, c := s.app, s.composer
+	// 正在等回答时，输入框里的内容就是回答，不是新消息。
+	// 走与卡片按钮同一条路径（s.reply），让卡片自己显示处理中与失败；
+	// 回答成功后清空输入框，但保留草稿以备重试。
+	if pending := a.Timeline().Interaction(); pending != nil && pending.Kind == protocol.RunWaitingAsk &&
+		pending.AllowCustom && pending.CanReply {
+		if answer := strings.TrimSpace(text); answer != "" {
+			if result := s.reply(pending, "", answer); result != nil {
+				go func() {
+					if err := <-result; err == nil {
+						a.NotifyChange()
+					}
+				}()
+			}
+		}
+		return
+	}
 	images := c.Attachments()
 	if c.busy() || s.updater.blocksNewWork() || a.Status() != app.StatusReady || (text == "" && len(images) == 0) {
 		return

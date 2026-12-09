@@ -23,7 +23,7 @@ func TestComposerMultilineLayout(t *testing.T) {
 	theme := LightTheme()
 	tester := ui.NewTester(func(ctx *ui.Context) {
 		ctx.SetTheme(mygoTheme(theme))
-		c.View(ctx, theme, nil, nil, false, func(text string) { sent = append(sent, text) }, nil, nil, 0)
+		c.View(ctx, theme, nil, nil, nil, func(text string) { sent = append(sent, text) }, nil, nil, 0)
 	}, 400, 360)
 	bounds := func() ui.Rect { return composerControl(t, tester, locales.InputPlaceholder()) }
 	oneLine := bounds()
@@ -117,7 +117,7 @@ func TestComposerFlowIMEAndMultilineSend(t *testing.T) {
 func TestComposerTextPasteSelectionAndUndo(t *testing.T) {
 	c := NewComposer()
 	tester := ui.NewTester(func(ctx *ui.Context) {
-		c.View(ctx, LightTheme(), nil, nil, false, nil, nil, nil, 0)
+		c.View(ctx, LightTheme(), nil, nil, nil, nil, nil, nil, 0)
 	}, 400, 300)
 	tester.Type("[old]")
 	tester.Key(0, ui.KeyLeft)
@@ -214,12 +214,12 @@ func TestComposerFlowClipboardImageSendsOnlyOnEnter(t *testing.T) {
 
 func TestComposerPasteScopedToEditableInput(t *testing.T) {
 	c := NewComposer()
-	blocked := false
 	var other string
+	var decision *decisionView
 	tester := ui.NewTester(func(ctx *ui.Context) {
 		ui.Column(ctx).Fill().Children(func() {
 			ui.TextInput(ctx, &other).Label("Other field")
-			c.View(ctx, LightTheme(), nil, nil, blocked, nil, nil, nil, 0)
+			c.View(ctx, LightTheme(), nil, nil, decision, nil, nil, nil, 0)
 		})
 	}, 400, 300)
 	tester.Type("preserved draft")
@@ -234,16 +234,15 @@ func TestComposerPasteScopedToEditableInput(t *testing.T) {
 	if other != "other field text" || len(c.Attachments()) != 0 {
 		t.Fatalf("composer intercepted paste into another field: other=%q attachments=%d", other, len(c.Attachments()))
 	}
-	blocked = true
+	// Guard 形态不允许输入。
+	decision = &decisionView{form: decisionApprove, draw: func() {}, actions: func() {}}
 	tester.Frame()
-	if err := tester.Click(locales.InputPlaceholder()); err != nil {
-		t.Fatal(err)
+	// Guard 形态不给输入框：草稿原样保留，也没有可粘贴的目标。
+	if tester.HasText(locales.InputPlaceholder()) {
+		t.Fatalf("blocked composer still shows an input: %q", tester.Texts())
 	}
-	tester.Key(ui.Cmd, ui.KeyV)
-	tester.Command("paste")
-	tester.Key(ui.Shift, ui.KeyEnter)
 	if c.Draft() != "preserved draft" || len(c.Attachments()) != 0 {
-		t.Fatalf("paste or newline edited a blocked draft: %q, attachments=%d", c.Draft(), len(c.Attachments()))
+		t.Fatalf("blocked composer lost its draft: %q, attachments=%d", c.Draft(), len(c.Attachments()))
 	}
 }
 

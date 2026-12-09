@@ -87,7 +87,8 @@ func TestComposerStatusRealTimeline(t *testing.T) {
 }
 
 func TestComposerStatusLabelsFallbackAndTerminal(t *testing.T) {
-	if got := runStatusLabel(nil); got != "" {
+	msg := locales.In("en")
+	if got := runStatusLabel(msg, nil); got != "" {
 		t.Fatalf("nil run label = %q", got)
 	}
 	cases := []struct {
@@ -105,7 +106,7 @@ func TestComposerStatusLabelsFallbackAndTerminal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := runStatusLabel(&tc.run); got != tc.want {
+			if got := runStatusLabel(msg, &tc.run); got != tc.want {
 				t.Fatalf("label = %q, want %q", got, tc.want)
 			}
 		})

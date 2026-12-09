@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -198,18 +197,7 @@ func reasoningHeading(msg locales.Messages, entry *timeline.Entry, now time.Time
 }
 
 func processElapsed(msg locales.Messages, elapsed time.Duration) string {
-	// 与 formatTurnDuration 同一套单位，保留一位小数。
-	seconds := elapsed.Seconds()
-	switch {
-	case seconds < 1:
-		return msg.DurationSeconds("<1")
-	case seconds < 60:
-		return msg.DurationSeconds(strconv.FormatFloat(seconds, 'f', 1, 64))
-	case seconds < 3600:
-		return msg.DurationMinutes(strconv.Itoa(int(seconds)/60), strconv.Itoa(int(seconds)%60))
-	default:
-		return msg.DurationHours(strconv.Itoa(int(seconds)/3600), strconv.Itoa(int(seconds)/60%60))
-	}
+	return formatElapsed(msg, elapsed)
 }
 
 func (v *TimelineView) toolRow(c *ui.Context, theme Theme, row Row) {
@@ -545,7 +533,7 @@ func toolElapsed(c *ui.Context, msg locales.Messages, tool *timeline.Entry) stri
 		end = c.Now()
 		c.After(time.Second)
 	}
-	return roundDuration(tool.ToolStartedAt, end, false)
+	return roundDuration(msg, tool.ToolStartedAt, end, false)
 }
 
 // Exec timing comes only from the runtime's execution/job snapshot, never
@@ -566,51 +554,29 @@ func execElapsed(msg locales.Messages, tool *timeline.Entry) string {
 		if f.ExecStatus == "cancelled" && tool.ToolParams == nil {
 			return ""
 		}
-		return execDuration(*f.ExecDurationMs)
+		return execDuration(msg, *f.ExecDurationMs)
 	case "status", "stop":
 		switch f.ExecStatus {
 		case "running":
-			return msg.ProcessExecJobElapsed(execDuration(*f.ExecDurationMs))
+			return msg.ProcessExecJobElapsed(execDuration(msg, *f.ExecDurationMs))
 		case "exited", "stopped", "timed_out", "cancelled":
-			return msg.ProcessExecJobTotal(execDuration(*f.ExecDurationMs))
+			return msg.ProcessExecJobTotal(execDuration(msg, *f.ExecDurationMs))
 		}
 	}
 	return ""
 }
 
-func execDuration(ms int64) string {
-	if ms == 0 {
-		return "<1ms"
-	}
-	if ms < 1000 {
-		return fmt.Sprintf("%dms", ms)
-	}
-	if ms < 10000 {
-		return fmt.Sprintf("%.1fs", float64(ms)/1000)
-	}
-	// Round using integer milliseconds so very large valid durations cannot
-	// overflow time.Duration while rounding.
-	s := (ms + 500) / 1000
-	if s < 60 {
-		return fmt.Sprintf("%ds", s)
-	}
-	if s < 3600 {
-		return fmt.Sprintf("%dm%ds", s/60, s%60)
-	}
-	return fmt.Sprintf("%dh%dm%ds", s/3600, s/60%60, s%60)
+func execDuration(msg locales.Messages, ms int64) string {
+	return formatElapsed(msg, time.Duration(ms)*time.Millisecond)
 }
 
 // roundDuration 不给缺少任一边界的条目补造耗时.
-func roundDuration(started, ended time.Time, running bool) string {
+func roundDuration(msg locales.Messages, started, ended time.Time, running bool) string {
 	if running {
 		ended = time.Now()
 	}
 	if started.IsZero() || ended.IsZero() || ended.Sub(started) < 100*time.Millisecond {
 		return ""
 	}
-	elapsed := ended.Sub(started)
-	if elapsed < 10*time.Second {
-		return fmt.Sprintf("%.1fs", elapsed.Seconds())
-	}
-	return elapsed.Round(time.Second).String()
+	return formatElapsed(msg, ended.Sub(started))
 }

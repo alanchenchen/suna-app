@@ -251,7 +251,7 @@ func TestProcessLabelStartsAtLeftOnWideAndNarrowView(t *testing.T) {
 
 func TestProcessElapsedFitsBesideLongFileName(t *testing.T) {
 	const width = 220
-	const elapsed = "12m34s"
+	elapsed := formatElapsed(locales.In("en"), 12*time.Minute+34*time.Second)
 	v := NewTimelineView()
 	start := time.Unix(500, 0)
 	entry := &timeline.Entry{ID: "file", Tool: "readfile", ToolStatus: timeline.ToolDone,

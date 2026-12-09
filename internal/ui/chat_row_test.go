@@ -102,14 +102,15 @@ func TestUserMessageSelectableWithoutEditing(t *testing.T) {
 }
 
 func TestDurationNeverInventsCompletedEnd(t *testing.T) {
+	msg := locales.In("en")
 	start := time.Now().Add(-time.Minute)
-	if got := roundDuration(start, time.Time{}, false); got != "" {
+	if got := roundDuration(msg, start, time.Time{}, false); got != "" {
 		t.Fatalf("invented completed duration %q", got)
 	}
-	if got := roundDuration(start, start.Add(500*time.Millisecond), false); got != "0.5s" {
+	if got := roundDuration(msg, start, start.Add(500*time.Millisecond), false); got != "500ms" {
 		t.Fatalf("duration = %q", got)
 	}
-	if got := roundDuration(start, start.Add(-time.Second), false); got != "" {
+	if got := roundDuration(msg, start, start.Add(-time.Second), false); got != "" {
 		t.Fatalf("negative duration = %q", got)
 	}
 }

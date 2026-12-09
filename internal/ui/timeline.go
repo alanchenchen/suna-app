@@ -330,7 +330,20 @@ func streamingSource(c *ui.Context, text string) string {
 // InteractionView 绘制 Guard / AskUser 决策卡。
 //
 // 这是唯一有视觉重量的元素：必须显眼，因为用户必须就地决策。
-type InteractionView struct{}
+type InteractionView struct {
+	// draft 是当前交互的草稿与请求状态，按交互 ID 保留。
+	// 只在 UI 线程读写。
+	draftID string
+	draft   decisionDraft
+}
+
+// stateFor 返回该交互的决策状态；换了交互就重置。
+func (v *InteractionView) stateFor(interaction *timeline.Interaction) *decisionDraft {
+	if v.draftID != interaction.ID {
+		v.draftID, v.draft = interaction.ID, decisionDraft{}
+	}
+	return &v.draft
+}
 
 // decisionDraft 只属于当前卡片。回复成功也不主动关闭卡片；等待 Runtime 的 resolved 通知。
 type decisionDraft struct {
@@ -341,25 +354,38 @@ type decisionDraft struct {
 	err           error
 }
 
-// View 绘制决策卡。onReply 接收所显示的交互，不能把迟到的点击应用到另一张卡。
-func (v *InteractionView) View(c *ui.Context, theme Theme, padding float32, interaction *timeline.Interaction, onReply func(*timeline.Interaction, string, string) <-chan error) {
+// decisionState 是决策区的绘制结果：内容与动作行分开，
+// 因为动作行要交给输入卡底部，与输入框共用一条基线。
+type decisionState struct {
+	form decisionForm
+	draw func()
+}
+
+// build 把一次交互拆成输入卡需要的决策区。
+//
+// onReply 接收所显示的交互，不能把迟到的点击应用到另一张卡。
+func (v *InteractionView) build(c *ui.Context, theme Theme, interaction *timeline.Interaction, onReply func(*timeline.Interaction, string, string) <-chan error) *decisionView {
 	if interaction == nil {
-		return
+		return nil
 	}
 	title := locales.GuardTitle()
+	form := decisionApprove
 	switch interaction.Kind {
 	case protocol.RunWaitingAsk:
 		title = locales.PhaseWaitingAsk()
+		// 观察者不能回复，也就没有可输入的答案框。
+		if interaction.AllowCustom && interaction.CanReply {
+			form = decisionAnswer
+		} else {
+			form = decisionChoose
+		}
 	case protocol.RunWaitingGuard:
 	default:
-		return
+		return nil
 	}
-	key := struct {
-		kind protocol.RunWaitingType
-		id   string
-	}{interaction.Kind, interaction.ID}
-	root := ui.Column(c).Key(key).FillWidth().Padding(0, padding, 16, padding)
-	state := ui.Local(root, "decision", func() decisionDraft { return decisionDraft{} })
+	// 决策状态按交互 ID 挂在视图上：决策区与输入卡共用一张卡，
+	// 没有独立元素可承载 ui.Local，而请求结果必须跨帧保留。
+	state := v.stateFor(interaction)
 	select {
 	case state.err = <-state.result:
 		state.result = nil
@@ -378,24 +404,51 @@ func (v *InteractionView) View(c *ui.Context, theme Theme, padding float32, inte
 			}
 		}
 	}
-	root.Children(func() {
-		card := ui.Column(c).FillWidth().Padding(14).Gap(8).Radius(10).
-			Role(ui.RoleGroup).Label(title).Busy(busy).
-			Background(nrgba(theme.Surface)).Border(1, nrgba(theme.Border))
-		card.Children(func() {
-			heading := ui.Text(c, title).Role(ui.RoleHeading).Level(2).
-				FontSize(hintFontSize).Bold().TextColor(nrgba(theme.TextMuted))
-			if interaction.Kind == protocol.RunWaitingGuard {
-				v.guard(c, theme, interaction, heading, actionable, focus, busy, submit)
-			} else {
-				v.ask(c, theme, interaction, state, actionable, focus, busy, submit)
+	view := &decisionView{form: form, title: title, busy: busy, answered: state.accepted}
+	view.draw = func() {
+		heading := ui.Text(c, title).Role(ui.RoleHeading).Level(2).
+			FontSize(hintFontSize).Bold().TextColor(nrgba(theme.TextMuted))
+		switch interaction.Kind {
+		case protocol.RunWaitingGuard:
+			v.guard(c, theme, interaction, heading, actionable, focus, busy, submit)
+		default:
+			v.ask(c, theme, interaction, state, actionable, focus, busy, submit)
+		}
+		if interaction.CanReply && state.err != nil {
+			ui.Text(c, locales.ErrorReply()+state.err.Error()).Role(ui.RoleAlert).
+				FontSize(hintFontSize).TextColor(nrgba(theme.Danger))
+		}
+	}
+	// 回答模式下输入框需要知道问题与焦点，并复用卡片的提交路径，
+	// 这样处理中与失败状态都由卡片显示。
+	if form == decisionAnswer {
+		view.question = interaction.Question
+		view.focus = focus
+		view.answer = func(text string) { submit("", text) }
+	}
+	view.actions = func() {
+		// 观察者只能看，不给可点的决定。
+		if !actionable {
+			return
+		}
+		switch form {
+		case decisionApprove:
+			// 不允许输入：拒绝/允许就是这一行的动作。
+			ui.Spacer(c).Grow(1)
+			actionCursor(ui.Button(c, locales.ActionReject()).Disabled(busy), !busy).
+				OnClick(func() { submit(timeline.GuardReject, "") })
+			actionCursor(ui.Button(c, locales.ActionAllow()).Disabled(busy), !busy).
+				OnClick(func() { submit(timeline.GuardApprove, "") })
+		case decisionChoose:
+			// 只能选选项：选项已经画在上方，这里只留一句提示。
+			if !actionable {
+				return
 			}
-			if interaction.CanReply && state.err != nil {
-				ui.Text(c, locales.ErrorReply()+state.err.Error()).Role(ui.RoleAlert).
-					FontSize(hintFontSize).TextColor(nrgba(theme.Danger))
-			}
-		})
-	})
+			ui.Text(c, locales.PhaseWaitingAsk()).FontSize(hintFontSize).
+				TextColor(nrgba(theme.TextFaint))
+		}
+	}
+	return view
 }
 
 // validInteractionReply 只允许当前交互声明的回复，不用 run 的 can_control 推断 can_reply。
@@ -468,12 +521,6 @@ func (v *InteractionView) guard(c *ui.Context, theme Theme, interaction *timelin
 	if focus {
 		heading.Focus()
 	}
-	ui.Row(c).FillWidth().Wrap().Gap(8).Justify(ui.End).Children(func() {
-		actionCursor(ui.Button(c, locales.ActionReject()).Disabled(busy), !busy).DescribedBy(tool).
-			OnClick(func() { submit(timeline.GuardReject, "") })
-		actionCursor(ui.Button(c, locales.ActionAllow()).Disabled(busy), !busy).DescribedBy(tool).
-			OnClick(func() { submit(timeline.GuardApprove, "") })
-	})
 }
 
 // ask 并列显示预设选项和自由回答；观察者可以读到选项，但没有回复控件。
@@ -487,7 +534,7 @@ func (v *InteractionView) ask(c *ui.Context, theme Theme, interaction *timeline.
 	}
 	if len(interaction.Options) > 0 {
 		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-			for i, option := range interaction.Options {
+			for _, option := range interaction.Options {
 				if strings.TrimSpace(option) == "" {
 					continue
 				}
@@ -495,28 +542,24 @@ func (v *InteractionView) ask(c *ui.Context, theme Theme, interaction *timeline.
 					ui.Text(c, option).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
 					continue
 				}
-				actionCursor(ui.Button(c.Key(i), option).Disabled(busy), !busy).DescribedBy(question).
+				// 长选项必须换行：ui.Button 的文字是单行，长文本会冲出卡片。
+				// 用 ButtonBase 自己画外观，保证长短选项长得一样。
+				button := ui.ButtonBase(c).Label(option).Disabled(busy).
+					MaxWidthPercent(100).Padding(6, 12).Radius(8).
+					Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border))
+				if !busy {
+					button.Cursor(ui.CursorPointer)
+				}
+				if button.Hovered() || button.Focused() {
+					button.Background(nrgba(theme.Surface))
+				}
+				button.Children(func() {
+					ui.Text(c, option).FontSize(metaFontSize).TextColor(nrgba(theme.Text)).
+						Wrap().MaxWidthPercent(100)
+				})
+				actionCursor(button, !busy).DescribedBy(question).
 					OnClick(func() { submit("", option) })
 			}
 		})
 	}
-	if !actionable || !interaction.AllowCustom {
-		return
-	}
-	// 使用单行控件的提交事件，避免把 IME 的确认键误当成回复。
-	send := func() {
-		if answer := strings.TrimSpace(state.answer); answer != "" {
-			submit("", answer)
-		}
-	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		label := locales.ModelCustom()
-		input := ui.TextInput(c, &state.answer).Grow(1).Label(label).Placeholder(label).
-			DescribedBy(question).ReadOnly(busy).OnSubmit(send)
-		if focus {
-			input.Focus()
-		}
-		canSend := !busy && strings.TrimSpace(state.answer) != ""
-		actionCursor(ui.PrimaryButton(c, locales.ActionSend()).Disabled(!canSend), canSend).DescribedBy(question).OnClick(send)
-	})
 }

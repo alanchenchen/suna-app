@@ -95,10 +95,12 @@ func compactWaitLabel(msg locales.Messages, state *protocol.CompactState, receiv
 	if !receivedAt.IsZero() {
 		elapsed += now.Sub(receivedAt)
 	}
-	if elapsed <= 0 {
-		return base, false
+	// 不到一秒不显示时长：首帧的几微秒会写成 "<1 毫秒"，
+	// 看上去像计时器坏了。
+	if elapsed < time.Second {
+		return base, elapsed > 0
 	}
-	return msg.CompactWaitElapsed(base, formatDuration(elapsed)), true
+	return msg.CompactWaitElapsed(base, formatDuration(msg, elapsed)), true
 }
 
 func compactScope(msg locales.Messages, kind protocol.CompactKind) string {
@@ -146,7 +148,7 @@ func compactRowLabel(msg locales.Messages, state *protocol.CompactState) string 
 		}
 	}
 	if state.Wait == "manual" && state.WaitElapsedMs > 0 {
-		parts = append(parts, msg.CompactWaited(execDuration(state.WaitElapsedMs)))
+		parts = append(parts, msg.CompactWaited(execDuration(msg, state.WaitElapsedMs)))
 	}
 	return strings.Join(parts, " · ")
 }

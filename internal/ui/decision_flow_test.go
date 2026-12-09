@@ -25,8 +25,8 @@ func TestDecisionFlowAskCustomAndOptions(t *testing.T) {
 	f.push(protocol.NotifyAgentAskUser, protocol.AskUserParams{
 		ID: "mixed", Question: question, Options: []string{"Current folder", "Home folder"}, CanReply: true, AllowCustom: true,
 	})
-	input := decisionAccess(t, f.tester, ui.RoleTextField, locales.ModelCustom())
-	if !input.Focused || !slices.Contains(input.DescribedBy, question) {
+	input := decisionAccess(t, f.tester, ui.RoleTextField, locales.InputPlaceholderAnswer())
+	if !input.Focused || input.Description != question {
 		t.Fatalf("custom input not focused or missing question: %+v", input)
 	}
 	for _, option := range []string{"Current folder", "Home folder"} {
@@ -50,7 +50,7 @@ func TestDecisionFlowAskCustomAndOptions(t *testing.T) {
 	f.tester.Key(0, ui.KeyEnter)
 	f.wantReply(protocol.MethodAgentAskReply, protocol.AskReplyParams{ID: "mixed", Answer: "another folder"})
 	f.wait(func() bool { return f.tester.HasText("try the same answer again") })
-	if input := decisionAccess(t, f.tester, ui.RoleTextField, locales.ModelCustom()); input.ReadOnly || strings.TrimSpace(input.Value) != "another folder" {
+	if input := decisionAccess(t, f.tester, ui.RoleTextField, locales.InputPlaceholderAnswer()); input.ReadOnly || strings.TrimSpace(input.Value) != "another folder" {
 		t.Fatalf("failed reply lost or locked the draft: %+v", input)
 	}
 	f.click(locales.ActionSend())
@@ -72,7 +72,7 @@ func TestDecisionFlowAskCustomAndOptions(t *testing.T) {
 	f.push(protocol.NotifyAgentAskUser, protocol.AskUserParams{
 		ID: "options", Question: "Pick a preset", Options: []string{"Use preset A", "Use preset B"}, CanReply: true,
 	})
-	if _, ok := f.tester.AccessByRole(ui.RoleTextField, locales.ModelCustom()); ok {
+	if _, ok := f.tester.AccessByRole(ui.RoleTextField, locales.InputPlaceholderAnswer()); ok {
 		t.Fatal("options-only AskUser has a free-text field")
 	}
 	if prompt := decisionAccess(t, f.tester, ui.RoleText, "Pick a preset"); !prompt.Focused {
@@ -91,7 +91,7 @@ func TestDecisionFlowAskCustomAndOptions(t *testing.T) {
 	f.push(protocol.NotifyAgentAskUser, protocol.AskUserParams{
 		ID: "custom-only", Question: "Write a short answer", CanReply: true, AllowCustom: true,
 	})
-	if input := decisionAccess(t, f.tester, ui.RoleTextField, locales.ModelCustom()); !input.Focused || input.Value != "" {
+	if input := decisionAccess(t, f.tester, ui.RoleTextField, locales.InputPlaceholderAnswer()); !input.Focused || input.Value != "" {
 		t.Fatalf("new custom-only question did not get a fresh focused input: %+v", input)
 	}
 	f.tester.Type("fresh answer")
@@ -117,7 +117,7 @@ func TestDecisionFlowObserverHandoff(t *testing.T) {
 	if _, ok := f.tester.AccessByRole(ui.RoleButton, ask.Options[0]); ok {
 		t.Fatal("observer can access an option button")
 	}
-	if _, ok := f.tester.AccessByRole(ui.RoleTextField, locales.ModelCustom()); ok {
+	if _, ok := f.tester.AccessByRole(ui.RoleTextField, locales.InputPlaceholderAnswer()); ok {
 		t.Fatal("observer can access a reply field")
 	}
 	before := f.server.Calls()
@@ -128,7 +128,7 @@ func TestDecisionFlowObserverHandoff(t *testing.T) {
 	f.noReply()
 	ask.CanReply = true // Handoff can arrive before a run can_control update.
 	f.push(protocol.NotifyAgentAskUser, ask)
-	if f.tester.HasText(locales.ObservingRun()) || !decisionAccess(t, f.tester, ui.RoleTextField, locales.ModelCustom()).Focused {
+	if f.tester.HasText(locales.ObservingRun()) || !decisionAccess(t, f.tester, ui.RoleTextField, locales.InputPlaceholderAnswer()).Focused {
 		t.Fatal("handoff did not activate and focus the reply controls")
 	}
 	// Options are still reachable by keyboard, and a redraw must not steal focus back.

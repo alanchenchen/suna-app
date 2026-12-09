@@ -6,6 +6,7 @@ import (
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
 	"github.com/alanchenchen/suna-app/internal/timeline"
+	"github.com/alanchenchen/suna-app/locales"
 )
 
 // Runtime 的消息不存时间戳（internal/memory/history.go 无 CreatedAt），
@@ -25,7 +26,7 @@ func TestSnapshotHistoryHasNoDuration(t *testing.T) {
 			t.Fatalf("entry %q StartedAt = %v, want zero for snapshot history",
 				entry.ID, entry.StartedAt)
 		}
-		if got := roundDuration(entry.StartedAt, entry.EndedAt, false); got != "" {
+		if got := roundDuration(locales.In("en"), entry.StartedAt, entry.EndedAt, false); got != "" {
 			t.Fatalf("entry %q duration = %q, want empty", entry.ID, got)
 		}
 	}
@@ -105,12 +106,12 @@ func TestSnapshotToolHasNoDuration(t *testing.T) {
 func TestToolDurationStates(t *testing.T) {
 	start := time.Now().Add(-3 * time.Second)
 
-	running := roundDuration(start, time.Time{}, true)
+	running := roundDuration(locales.In("en"), start, time.Time{}, true)
 	if running == "" {
 		t.Fatal("running duration is empty")
 	}
 
-	done := roundDuration(start, time.Now(), false)
+	done := roundDuration(locales.In("en"), start, time.Now(), false)
 	if done == "" {
 		t.Fatal("done duration is empty")
 	}

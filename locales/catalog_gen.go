@@ -64,6 +64,16 @@ func (msgs Messages) InputPlaceholderSteering() string {
 	return Catalog.Format(msgs.locale, "inputPlaceholderSteering", nil)
 }
 
+// InputPlaceholderAnswer says "Type an answer…"
+// in the language the app shows.
+func InputPlaceholderAnswer() string { return In(i18n.Locale()).InputPlaceholderAnswer() }
+
+// InputPlaceholderAnswer says "Type an answer…"
+// in the language of msgs.
+func (msgs Messages) InputPlaceholderAnswer() string {
+	return Catalog.Format(msgs.locale, "inputPlaceholderAnswer", nil)
+}
+
 // EnterHint says "Enter to send · Shift+Enter for a new line"
 // in the language the app shows.
 func EnterHint() string { return In(i18n.Locale()).EnterHint() }
@@ -2618,6 +2628,16 @@ func DurationHours(hours string, minutes string) string {
 // in the language of msgs.
 func (msgs Messages) DurationHours(hours string, minutes string) string {
 	return Catalog.Format(msgs.locale, "durationHours", map[string]any{"hours": hours, "minutes": minutes})
+}
+
+// DurationMillis says "{millis}ms"
+// in the language the app shows.
+func DurationMillis(millis string) string { return In(i18n.Locale()).DurationMillis(millis) }
+
+// DurationMillis says "{millis}ms"
+// in the language of msgs.
+func (msgs Messages) DurationMillis(millis string) string {
+	return Catalog.Format(msgs.locale, "durationMillis", map[string]any{"millis": millis})
 }
 
 // ChatActions says "Chat actions"

@@ -253,7 +253,7 @@ func TestComposerSendButtonTransitions(t *testing.T) {
 	c := NewComposer()
 	// 同一个 Tester 跨帧保留旧状态，Transition 才能插值。
 	tester := myui.NewTester(func(ctx *myui.Context) {
-		c.View(ctx, LightTheme(), nil, nil, false, func(string) {}, func(string) {}, nil, 0)
+		c.View(ctx, LightTheme(), nil, nil, nil, func(string) {}, func(string) {}, nil, 0)
 	}, 480, 200)
 	tester.Frame()
 	emptyColor := buttonColor(t, tester)

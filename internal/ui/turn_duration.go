@@ -11,22 +11,29 @@ import (
 
 func renderTurnDuration(c *ui.Context, theme Theme, e *timeline.Entry) {
 	ui.Row(c).Key(e.ID).FillWidth().Padding(0, 0, messageGap, 0).Children(func() {
-		ui.Text(c, locales.TurnWorkedFor(formatTurnDuration(e.TurnDuration))).
+		ui.Text(c, locales.TurnWorkedFor(formatElapsed(locales.In(c.Locale()), e.TurnDuration))).
 			FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
 	})
 }
 
-func formatTurnDuration(duration time.Duration) string {
-	// 总耗时保留一位小数，与运行中的 formatDuration 一致；不显示毫秒。
-	seconds := duration.Seconds()
+// formatElapsed 是 App 里唯一的时长写法，并随界面语言变化。
+//
+// 全 App 只有这一套单位：毫秒、秒、分秒、时分。工具耗时、思考耗时、
+// 本轮用时、压缩等待都用它，避免同一个界面里出现 "3.2s" 和 "3.2 秒" 两种写法。
+func formatElapsed(msg locales.Messages, elapsed time.Duration) string {
+	if elapsed < 0 {
+		elapsed = 0
+	}
 	switch {
-	case seconds < 1:
-		return locales.DurationSeconds("<1")
-	case seconds < 60:
-		return locales.DurationSeconds(strconv.FormatFloat(seconds, 'f', 1, 64))
-	case seconds < 3600:
-		return locales.DurationMinutes(strconv.Itoa(int(seconds)/60), strconv.Itoa(int(seconds)%60))
+	case elapsed < time.Millisecond:
+		return msg.DurationMillis("<1")
+	case elapsed < time.Second:
+		return msg.DurationMillis(strconv.FormatInt(int64(elapsed/time.Millisecond), 10))
+	case elapsed < time.Minute:
+		return msg.DurationSeconds(strconv.FormatFloat(elapsed.Seconds(), 'f', 1, 64))
+	case elapsed < time.Hour:
+		return msg.DurationMinutes(strconv.Itoa(int(elapsed.Minutes())), strconv.Itoa(int(elapsed.Seconds())%60))
 	default:
-		return locales.DurationHours(strconv.Itoa(int(seconds)/3600), strconv.Itoa(int(seconds)/60%60))
+		return msg.DurationHours(strconv.Itoa(int(elapsed.Hours())), strconv.Itoa(int(elapsed.Minutes())%60))
 	}
 }

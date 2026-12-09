@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"fmt"
 	"image/color"
 	"image/png"
 	"path/filepath"
@@ -139,20 +138,79 @@ func (c *Composer) Clear() {
 	c.attachments = nil
 }
 
+// decisionView 是输入卡上方的决策区。
+//
+// 决策与输入共用一张卡：它们属于同一次交互，分成两块会让用户
+// 不知道在哪里回答。form 决定底部动作行的形态。
+type decisionView struct {
+	// form 是底部动作行的形态。
+	form decisionForm
+	// draw 绘制决策内容（标题、参数、选项）。
+	draw func()
+	// actions 绘制底部动作行；nil 表示用输入框那一行。
+	actions func()
+	// question 是等待回答的问题，用作输入框的描述；空表示不是回答模式。
+	question string
+	// focus 表示这一帧应把焦点交给输入框。
+	focus bool
+	// answer 提交一次自定义回答；由决策区提供，好让卡片自己显示处理中。
+	answer func(string)
+	// title 与 busy 挂到整张卡上，供无障碍与测试识别。
+	title string
+	busy  bool
+	// answered 表示上一次回答已被接受；输入框据此清空，
+	// 但失败时保留草稿以便重试。
+	answered bool
+}
+
+// decisionForm 是输入卡底部动作行的形态。
+type decisionForm uint8
+
+const (
+	// decisionNone 是普通输入：文本框与发送/停止按钮。
+	decisionNone decisionForm = iota
+	// decisionApprove 是 Guard：不允许输入，动作行换成拒绝/允许。
+	decisionApprove
+	// decisionAnswer 是 AskUser 且允许自定义：输入框就是回答框。
+	decisionAnswer
+	// decisionChoose 是 AskUser 且只能选选项：动作行换成选项。
+	decisionChoose
+)
+
 // View 绘制输入区。
-func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steering []*timeline.Steering, interactionPending bool, onSend func(text string), onSteer func(text string), onCancel func(), padding float32, footer ...func()) {
-	blocked := c.inputBlocked(run, interactionPending)
+//
+// 决策与输入共用一张卡：Guard 时不允许输入，就不画输入框；
+// AskUser 允许自定义时，主输入框就是回答框。
+func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steering []*timeline.Steering, decision *decisionView, onSend func(text string), onSteer func(text string), onCancel func(), padding float32, footer ...func()) {
+	form := decisionNone
+	if decision != nil {
+		form = decision.form
+	}
+	// 只有普通输入与自定义回答允许打字；其余形态下输入框不该存在。
+	typable := form == decisionNone || form == decisionAnswer
+	blocked := c.inputBlocked(run, decision != nil) && form != decisionAnswer
 
 	ui.Column(ctx).FillWidth().Gap(10).Padding(0, padding).Children(func() {
-		card := ui.Column(ctx).FillWidth().MinHeight(composerHeight).Radius(composerRadius).
+		card := ui.Column(ctx).FillWidth().Shrink(0).MinHeight(composerHeight).Radius(composerRadius).
 			Background(nrgba(c.cardBackground(theme))).
 			Border(1, nrgba(c.cardBorder(theme))).
 			// 柔和投影：让输入框从背景里浮起来，而不是贴在上面。
 			Shadow(0, 4, 14, 0, nrgba(theme.Shadow))
+		// 决策区与输入区同属一张卡：把决策的标题与处理中状态
+		// 挂在这张卡上，屏幕阅读器与测试都能定位到。
+		if decision != nil {
+			// 整张卡作为一个分组，名字就是决策标题；
+			// 内部的 RoleHeading 仍可见，供阅读顺序使用。
+			card.Role(ui.RoleGroup).Label(decision.title).Busy(decision.busy)
+			if decision.answered && c.draft != "" {
+				// 回答被接受：下一个问题不该看到旧答案。
+				c.draft = ""
+			}
+		}
 
 		// 拖拽：文件悬停时高亮卡片，松开后收集图片路径。
 		c.dragOver = false
-		if !blocked {
+		if typable && !blocked {
 			c.dragOver = card.FileDragOver()
 			if dropped := card.DroppedFiles(); len(dropped) > 0 {
 				c.addImages(imageAttachments(dropped))
@@ -160,17 +218,27 @@ func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steerin
 		}
 
 		card.Children(func() {
+			if decision != nil {
+				ui.Column(ctx).FillWidth().Padding(12, sendInset).Gap(8).Children(decision.draw)
+			}
 			// 多行时让文本区撑高卡片，而不拉伸按钮；单行总高度仍是 60。
 			ui.Row(ctx).FillWidth().Padding(12, sendInset).
 				AlignItems(ui.Center).Gap(10).Children(func() {
+				if !typable {
+					// 不允许输入的形态：动作行直接占用这一行。
+					if decision != nil && decision.actions != nil {
+						decision.actions()
+					}
+					return
+				}
 				if c.dragOver {
 					// 拖拽时用提示占位：明确只接受图片，用户拖其他文件时
 					// 不用等松手才知道不行。
 					c.dragHint(ctx, theme)
 				} else {
-					c.input(ctx, theme, run, blocked, onSend, onSteer)
+					c.input(ctx, theme, run, blocked, decision, onSend, onSteer)
 				}
-				c.actionButton(ctx, theme, run, blocked, onSend, onSteer, onCancel)
+				c.actionButton(ctx, theme, run, blocked, decision, onSend, onSteer, onCancel)
 			})
 			ui.Column(ctx).FillWidth().Padding(0, sendInset, 0, sendInset).Children(func() {
 				c.attachmentChips(ctx, theme)
@@ -285,12 +353,18 @@ func (c *Composer) dragHint(ctx *ui.Context, theme Theme) {
 		FontSize(bodyFontSize).TextColor(nrgba(theme.Accent))
 }
 
-func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, onSend func(string), onSteer func(string)) {
+func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, decision *decisionView, onSend func(string), onSteer func(string)) {
 	msg := locales.In(ctx.Locale())
 	placeholder := msg.InputPlaceholder()
 	// 只读原因由输入卡统一说明，不在占位符里重复。
 	if run.Active() && !blocked {
 		placeholder = msg.InputPlaceholderSteering()
+	}
+	// 等待自定义回答时，这个输入框就是回答框：占位符说明用途，
+	// 无障碍描述指向问题本身。
+	answering := decision != nil && decision.form == decisionAnswer
+	if answering {
+		placeholder = msg.InputPlaceholderAnswer()
 	}
 	// Base 不带默认的最小高度；按实际换行增高，六行后在文本区内滚动。
 	input := ui.TextAreaBase(ctx, &c.draft).
@@ -302,7 +376,12 @@ func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocke
 		FontSize(bodyFontSize).
 		Padding(0, 2).
 		FocusRingColor(nrgba(theme.Accent))
-	if c.focus {
+	if decision != nil && decision.question != "" {
+		// 问题作为无障碍描述：名字仍是占位符，屏幕阅读器会一起读出来。
+		// 不用 DescribedBy：它需要一个已渲染的元素，新建会把问题再画一遍。
+		input.Description(decision.question)
+	}
+	if c.focus || (answering && decision.focus) {
 		input.Focus()
 		c.focus = false
 	}
@@ -313,6 +392,12 @@ func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocke
 			}
 			// 输入法优先处理组字按键。提交时读取编辑器里的最新文本，
 			// 它可能比下一帧才更新的绑定值更早收到输入法提交的文字。
+			if answering && decision.answer != nil {
+				if answer := strings.TrimSpace(k.Text()); answer != "" {
+					decision.answer(answer)
+				}
+				return true
+			}
 			c.submitText(k.Text(), run, onSend, onSteer)
 			return true
 		})
@@ -346,7 +431,12 @@ func (c *Composer) pasteImage(svc ui.Services) bool {
 //
 // 圆形实心按钮：有内容时是品牌色并带投影，空时是极淡的灰。
 // 运行中变成停止，用描边样式，避免与发送混淆。
-func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, onSend func(text string), onSteer func(text string), onCancel func()) {
+func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, decision *decisionView, onSend func(text string), onSteer func(text string), onCancel func()) {
+	// 回答模式：按钮是“发送回答”，不是停止或插话。
+	if decision != nil && decision.form == decisionAnswer {
+		c.answerButton(ctx, theme, decision)
+		return
+	}
 	if run.Active() {
 		// 运行中且草稿非空：按钮变成“插话”，与停止并排。
 		if strings.TrimSpace(c.draft) != "" {
@@ -406,7 +496,47 @@ func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run,
 				Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Colors: true})
 		})
 	})
-	btn.OnClick(func() { c.submitRun(run, onSend, onSteer) })
+	btn.OnClick(func() {
+		if decision != nil && decision.form == decisionAnswer && decision.answer != nil {
+			if answer := strings.TrimSpace(c.draft); answer != "" {
+				decision.answer(answer)
+			}
+			return
+		}
+		c.submitRun(run, onSend, onSteer)
+	})
+}
+
+// answerButton 是回答模式下的发送按钮：与普通发送同一套视觉，
+// 但提交的是对当前问题的回答。
+func (c *Composer) answerButton(ctx *ui.Context, theme Theme, decision *decisionView) {
+	filled := strings.TrimSpace(c.draft) != "" && decision.answer != nil
+	bg, arrow := theme.Surface, theme.TextFaint
+	shadow := withAlpha(theme.Accent, 0)
+	if filled {
+		bg = theme.Accent
+		arrow = theme.Background
+		shadow = withAlpha(theme.Accent, 0x50)
+	}
+	btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize/2).
+		Role(ui.RoleButton).Label(locales.ActionSend()).Disabled(!filled).
+		Background(nrgba(bg)).
+		Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Colors: true, Shadows: true}).
+		Shadow(0, 2, 8, 0, nrgba(shadow))
+	if filled {
+		btn.Cursor(ui.CursorPointer).Tooltip(locales.EnterHint())
+	}
+	btn.Children(func() {
+		ui.Column(ctx).Fill().Center().Children(func() {
+			ui.Text(ctx, "↑").FontSize(16).Bold().TextColor(nrgba(arrow)).
+				Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Colors: true})
+		})
+	})
+	btn.OnClick(func() {
+		if answer := strings.TrimSpace(c.draft); answer != "" && decision.answer != nil {
+			decision.answer(answer)
+		}
+	})
 }
 
 func composerRunBlocked(run *timeline.Run, interactionPending bool) bool {
@@ -471,17 +601,21 @@ func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, b
 		return
 	}
 
-	label := runStatusLabel(run)
+	label := runStatusLabel(locales.In(ctx.Locale()), run)
 	if label == "" {
 		return
 	}
 
 	if run.Active() {
+		// 等用户决策不是在后台工作：卡片已明确解释下一步，
+		// 这里不再转圈，也不计时（快照只有 phase，实时事件才有 stage）。
+		if run.Stage == timeline.StageAsk || run.Stage == timeline.StageGuard ||
+			run.Phase == protocol.AgentRunPhaseAsk || run.Phase == protocol.AgentRunPhaseGuard {
+			ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+			return
+		}
 		ui.Row(ctx).Gap(7).AlignItems(ui.Center).Children(func() {
-			// 等用户决策不是在后台工作：卡片已明确解释下一步，不再转圈。
-			if run.Stage != timeline.StageAsk && run.Stage != timeline.StageGuard {
-				ui.Spinner(ctx).FontSize(hintFontSize).TextColor(nrgba(theme.Accent)).Label(label)
-			}
+			ui.Spinner(ctx).FontSize(hintFontSize).TextColor(nrgba(theme.Accent)).Label(label)
 			ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 		})
 		return
@@ -490,22 +624,22 @@ func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, b
 }
 
 // runStatusLabel 把 run 状态翻译成一句话。
-func runStatusLabel(run *timeline.Run) string {
+func runStatusLabel(msg locales.Messages, run *timeline.Run) string {
 	if run == nil {
 		return ""
 	}
 	switch run.State {
 	case protocol.AgentRunRetrying:
 		if run.Attempt > 0 {
-			return locales.RunRetrying(strconv.Itoa(run.Attempt))
+			return msg.RunRetrying(strconv.Itoa(run.Attempt))
 		}
-		return locales.RunRetryingShort()
+		return msg.RunRetryingShort()
 	case protocol.AgentRunCancelling:
-		return locales.RunCancelling()
+		return msg.RunCancelling()
 	case protocol.AgentRunFailed:
-		return locales.RunFailed()
+		return msg.RunFailed()
 	case protocol.AgentRunCancelled:
-		return locales.RunCancelled()
+		return msg.RunCancelled()
 	case protocol.AgentRunDone:
 		return ""
 	}
@@ -514,7 +648,7 @@ func runStatusLabel(run *timeline.Run) string {
 	}
 	label := stageLabel(run.Stage, run.Phase)
 	if run.ElapsedMs > 0 {
-		label += " · " + formatDuration(time.Duration(run.ElapsedMs)*time.Millisecond)
+		label += " · " + formatDuration(msg, time.Duration(run.ElapsedMs)*time.Millisecond)
 	}
 	return label
 }
@@ -567,12 +701,9 @@ func phaseLabel(phase protocol.AgentRunPhase) string {
 	return locales.PhaseRunning()
 }
 
-// formatDuration 把时长格式化成 3.2s / 1m12s，保留一位小数。
+// formatDuration 把时长写成当前语言的说法。
 //
-// 与 formatTurnDuration 共用一套单位，避免同一个 App 里出现两种时长写法。
-func formatDuration(d time.Duration) string {
-	if d < time.Minute {
-		return fmt.Sprintf("%.1fs", d.Seconds())
-	}
-	return fmt.Sprintf("%dm%02ds", int(d.Minutes()), int(d.Seconds())%60)
+// 与工具耗时、思考耗时共用 formatElapsed，避免同一个 App 里出现两种时长写法。
+func formatDuration(msg locales.Messages, d time.Duration) string {
+	return formatElapsed(msg, d)
 }

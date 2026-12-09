@@ -11,13 +11,21 @@ import (
 func (s *Screen) composerDock(c *ui.Context, theme Theme, draft bool, padding float32) {
 	var run *timeline.Run
 	var steering []*timeline.Steering
-	pending := false
+	var decision *decisionView
 	if !draft {
 		tl := s.app.Timeline()
-		run, steering, pending = tl.Run(), tl.Steering(), tl.Interaction() != nil || compactBlocking(tl.Compact()) || s.resumePending()
+		run, steering = tl.Run(), tl.Steering()
+		// 决策与输入共用一张卡：Guard 不给输入框，AskUser 允许自定义时
+		// 主输入框就是回答框。
+		decision = s.card.build(c, theme, tl.Interaction(), s.reply)
 	}
-	s.composer.View(c, theme, run, steering, pending, s.submit, s.steer, s.cancel, padding, func() {
+	s.composer.View(c, theme, run, steering, decision, s.submit, s.steer, s.cancel, padding, func() {
 		footer := ui.Column(c).FillWidth().Gap(2).Padding(1, 8, 7, 8)
+		// 决策进行中时底部操作与当前任务无关，但直接隐藏会让卡片高度跳动。
+		// 保留位置并置灰：高度稳定，也说明此刻不能改模型或压缩。
+		if decision != nil {
+			footer.Disabled(true).DimDisabled(false).Opacity(0.45)
+		}
 		footer.Children(func() {
 			s.chatActionControls(c, theme)
 			if !draft && observingChat(run, s.app.Timeline().Interaction()) {
@@ -32,7 +40,11 @@ func (s *Screen) composerDock(c *ui.Context, theme Theme, draft bool, padding fl
 func (s *Screen) liveTail(theme Theme) func(*ui.Context) {
 	tl := s.app.Timeline()
 	run, state := tl.Run(), tl.Compact()
-	if runStatusLabel(run) == "" && !compactBlocking(state) {
+	// 等用户决策时卡片自己说明状态，这里不再画一行空进度。
+	waiting := run != nil && (run.Stage == timeline.StageAsk || run.Stage == timeline.StageGuard ||
+		run.Phase == protocol.AgentRunPhaseAsk || run.Phase == protocol.AgentRunPhaseGuard)
+	// 失败与取消也要显示结束状态，所以不能只看 run.Active()。
+	if waiting || ((run == nil || run.State == protocol.AgentRunDone) && !compactBlocking(state)) {
 		return nil
 	}
 	return func(c *ui.Context) {

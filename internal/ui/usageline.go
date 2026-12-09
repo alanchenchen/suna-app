@@ -100,13 +100,24 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 	})
 }
 
-// 容量条表示已用上下文，不使用时钟或类似倒计时的圆环。
+// contextMeter 是上下文占用条。
+//
+// 按占用分档着色：全灰时它看起来像一个电池图标，而不是一个会变的量。
+// 不到一半是中性灰，过半转 accent，接近上限转 danger。
 func contextMeter(c *ui.Context, theme Theme, percent int, ink color.NRGBA) {
+	track := theme.BorderStrong
+	switch {
+	case percent >= 90:
+		ink = theme.Danger
+	case percent >= 50:
+		ink = theme.Accent
+	}
 	ui.Box(c).Size(17, 8).Shrink(0).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Stroke(r, nrgba(theme.BorderStrong), 1, 2.5)
+		p.Fill(r, nrgba(track), 2.5)
 		if percent > 0 {
-			fill := ui.Rect{X: r.X + 1.5, Y: r.Y + 1.5, W: (r.W - 3) * float32(min(percent, 100)) / 100, H: r.H - 3}
-			p.Fill(fill, nrgba(ink), min(1.25, fill.W/2))
+			fill := r
+			fill.W *= float32(min(percent, 100)) / 100
+			p.Fill(fill, nrgba(ink), 2.5)
 		}
 	})
 }

@@ -47,8 +47,11 @@ func (s *Screen) chatActionControls(c *ui.Context, theme Theme) {
 		more := quietGlyphAction(c.Key("chat-more:"+id), theme, "···", msg.ActionChatMore(), true).Shrink(0)
 		more.PopoverMenuButton(func(m *ui.Menu) {
 			// 压缩不可逆，放在菜单里需要两次点击，不会滑到就触发。
-			if supportCompact && m.Item(msg.ActionCompactManually()).Disabled(!s.chatActionReady() || compactBlocking(state)).Chosen() {
-				s.compact()
+			if supportCompact {
+				if m.Item(msg.ActionCompactManually()).Disabled(!s.chatActionReady() || compactBlocking(state)).Chosen() {
+					s.compact()
+				}
+				m.Separator()
 			}
 			if m.Item(msg.ActionClearCurrent()).Danger().Disabled(!s.canClearCurrent()).Chosen() {
 				s.requestChatConfirmation(true, id)
