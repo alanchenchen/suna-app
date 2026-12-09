@@ -432,12 +432,7 @@ func (v *InteractionView) build(c *ui.Context, theme Theme, interaction *timelin
 			actionCursor(ui.Button(c, locales.ActionAllow()).Disabled(busy), !busy).
 				OnClick(func() { submit(timeline.GuardApprove, "") })
 		case decisionChoose:
-			// 只能选选项：选项已经画在上方，这里只留一句提示。
-			if !actionable {
-				return
-			}
-			ui.Text(c, locales.PhaseWaitingAsk()).FontSize(hintFontSize).
-				TextColor(nrgba(theme.TextFaint))
+			// 只能选选项：选项就是动作，底部不再重复标题。
 		}
 	}
 	return view
@@ -536,8 +531,10 @@ func (v *InteractionView) ask(c *ui.Context, theme Theme, interaction *timeline.
 				}
 				// 长选项必须换行：ui.Button 的文字是单行，长文本会冲出卡片。
 				// 用 ButtonBase 自己画外观，保证长短选项长得一样。
+				// Shrink(1) 是换行的前提：ButtonBase 默认 Shrink(0)，
+				// 按钮不收缩，里面的文字就没有宽度约束，不会换行。
 				button := ui.ButtonBase(c).Label(option).Disabled(busy).
-					MaxWidthPercent(100).Padding(6, 12).Radius(8).
+					Shrink(1).MaxWidthPercent(100).Padding(6, 12).Radius(8).
 					Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border))
 				if !busy {
 					button.Cursor(ui.CursorPointer)
@@ -546,8 +543,9 @@ func (v *InteractionView) ask(c *ui.Context, theme Theme, interaction *timeline.
 					button.Background(nrgba(theme.Surface))
 				}
 				button.Children(func() {
+					// 多行文本要显式给行数：默认单行会直接截断。
 					ui.Text(c, option).FontSize(metaFontSize).TextColor(nrgba(theme.Text)).
-						Wrap().MaxWidthPercent(100)
+						Lines(1, 6).Wrap().Shrink(1).MinWidth(0)
 				})
 				actionCursor(button, !busy).DescribedBy(question).
 					OnClick(func() { submit("", option) })
