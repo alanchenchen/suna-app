@@ -7,11 +7,20 @@ import (
 )
 
 // 链接目标要按类型分流：远程、本机绝对路径、相对工作目录的路径。
+//
+// 期望值用 filepath 构造，不写死分隔符：Windows 上解析结果是反斜杠。
 func TestResolveMDLink(t *testing.T) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 绝对路径在不同平台上要各自合法：Windows 的 "/tmp/a.txt" 不是绝对路径。
+	absPath := filepath.Join(t.TempDir(), "a.txt")
+	absTarget := absPath
+	relCWD := t.TempDir()
+	relTarget, relWant := filepath.Join("docs", "a.md"), filepath.Join(relCWD, "docs", "a.md")
+	fileTarget := "file://" + filepath.ToSlash(absPath)
+
 	tests := []struct {
 		name, target, cwd string
 		wantExternal      string
@@ -19,14 +28,14 @@ func TestResolveMDLink(t *testing.T) {
 	}{
 		{"https", "https://example.com/a", "", "https://example.com/a", ""},
 		{"mailto", "mailto:a@example.com", "", "mailto:a@example.com", ""},
-		{"absolute", "/tmp/a.txt", "", "", "/tmp/a.txt"},
-		{"relative", "docs/a.md", "/work", "", "/work/docs/a.md"},
-		{"relative without cwd", "docs/a.md", "", "", ""},
+		{"absolute", absTarget, "", "", absPath},
+		{"relative", relTarget, relCWD, "", relWant},
+		{"relative without cwd", relTarget, "", "", ""},
 		{"home", "~/notes.md", "", "", filepath.Join(home, "notes.md")},
-		{"file scheme", "file:///tmp/b.txt", "", "", "/tmp/b.txt"},
-		{"anchor", "#heading", "/work", "", ""},
+		{"file scheme", fileTarget, "", "", absPath},
+		{"anchor", "#heading", relCWD, "", ""},
 		{"unknown scheme", "ftp://example.com/a", "", "", ""},
-		{"empty", "", "/work", "", ""},
+		{"empty", "", relCWD, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -41,13 +50,18 @@ func TestResolveMDLink(t *testing.T) {
 
 // 拖入的文件路径要作为一段文本插入草稿，已有内容保留在后面。
 func TestInsertPaths(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "a.txt")
+	second := filepath.Join(dir, "b.txt")
+	third := filepath.Join(dir, "c.txt")
+
 	c := NewComposer()
-	c.insertPaths([]string{"/tmp/a.txt"})
-	if c.draft != "`/tmp/a.txt`" {
-		t.Fatalf("draft = %q", c.draft)
+	c.insertPaths([]string{first})
+	if want := "`" + first + "`"; c.draft != want {
+		t.Fatalf("draft = %q, want %q", c.draft, want)
 	}
-	c.insertPaths([]string{"/tmp/b.txt", "/tmp/c.txt"})
-	if want := "`/tmp/a.txt`\n`/tmp/b.txt` `/tmp/c.txt`"; c.draft != want {
+	c.insertPaths([]string{second, third})
+	if want := "`" + first + "`\n`" + second + "` `" + third + "`"; c.draft != want {
 		t.Fatalf("draft = %q, want %q", c.draft, want)
 	}
 	if !c.focus {

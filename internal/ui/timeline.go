@@ -347,18 +347,10 @@ func (v *InteractionView) stateFor(interaction *timeline.Interaction) *decisionD
 
 // decisionDraft 只属于当前卡片。回复成功也不主动关闭卡片；等待 Runtime 的 resolved 通知。
 type decisionDraft struct {
-	answer        string
 	wasActionable bool
 	result        <-chan error
 	accepted      bool
 	err           error
-}
-
-// decisionState 是决策区的绘制结果：内容与动作行分开，
-// 因为动作行要交给输入卡底部，与输入框共用一条基线。
-type decisionState struct {
-	form decisionForm
-	draw func()
 }
 
 // build 把一次交互拆成输入卡需要的决策区。

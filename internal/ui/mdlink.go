@@ -39,9 +39,8 @@ func resolveMDLink(target, cwd string) mdLink {
 		case "http", "https", "mailto":
 			return mdLink{external: target}
 		case "file":
-			// file:///a/b 的 Host 为空，Path 才是绝对路径。
-			if u.Path != "" {
-				return mdLink{path: filepath.FromSlash(u.Path)}
+			if p := fileURLPath(u); p != "" {
+				return mdLink{path: p}
 			}
 			return mdLink{}
 		}
@@ -62,6 +61,25 @@ func resolveMDLink(target, cwd string) mdLink {
 		path = filepath.Join(cwd, path)
 	}
 	return mdLink{path: filepath.Clean(path)}
+}
+
+// fileURLPath 把 file:// 链接的路径部分转成本机路径。
+//
+// Windows 上 file:///C:/a 的 Path 是 "/C:/a"，前面的斜杠要去掉；
+// file://server/share/a 的 Host 是主机名，要拼回 UNC 路径。
+func fileURLPath(u *url.URL) string {
+	if u.Path == "" {
+		return ""
+	}
+	path := filepath.FromSlash(u.Path)
+	if u.Host != "" {
+		return `\\` + u.Host + path
+	}
+	// Windows 上剥掉盘符前的多余分隔符：/C:/a → C:/a。
+	if vol := filepath.VolumeName(strings.TrimPrefix(path, string(filepath.Separator))); vol != "" {
+		path = strings.TrimPrefix(path, string(filepath.Separator))
+	}
+	return path
 }
 
 // mdLinkOptions 返回消息流用的 Markdown 链接钩子。
