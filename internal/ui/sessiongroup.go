@@ -42,7 +42,8 @@ func groupSessions(list []protocol.SessionInfo, mode sessionGroupMode) []session
 	if mode == sessionGroupRecent {
 		return []sessionGroup{{sessions: list}}
 	}
-	// 组按首次出现的顺序排列，组内保持传入顺序。
+	// 组按目录名排，不按活动时间：否则在别的目录跑一次任务，
+	// 整张列表就重排。组内保持传入顺序（最近活动倒序）。
 	index := make(map[string]int, len(list))
 	groups := make([]sessionGroup, 0, 4)
 	for _, info := range list {
@@ -54,6 +55,9 @@ func groupSessions(list []protocol.SessionInfo, mode sessionGroupMode) []session
 		index[key] = len(groups)
 		groups = append(groups, sessionGroup{cwd: key, sessions: []protocol.SessionInfo{info}})
 	}
+	sort.SliceStable(groups, func(i, j int) bool {
+		return sessionGroupLabel(groups[i].cwd) < sessionGroupLabel(groups[j].cwd)
+	})
 	return groups
 }
 
@@ -143,19 +147,4 @@ func shortCWD(cwd, label string) string {
 	}
 	// 用 / 而不是 filepath.Join：这是展示文本，两侧分隔符要一致。
 	return parent + "/" + base
-}
-
-// sortSessionsByActivity 按最近活动倒序。
-//
-// 分组前用它抹掉 Store.List 把当前会话提前的影响：组的位置只该由
-// 目录决定，不能因为切了个会话就重排。
-func sortSessionsByActivity(list []protocol.SessionInfo) []protocol.SessionInfo {
-	out := append([]protocol.SessionInfo(nil), list...)
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].UpdatedAt != out[j].UpdatedAt {
-			return out[i].UpdatedAt > out[j].UpdatedAt
-		}
-		return out[i].ID < out[j].ID
-	})
-	return out
 }

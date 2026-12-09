@@ -83,18 +83,10 @@ func (s *Screen) sidebarHeader(c *ui.Context, theme Theme, msg locales.Messages)
 
 // sessionGroups 按当前模式排列会话。
 //
-// 不分组时直接用 Store.List 的顺序：它把当前会话固定在首位，
-// 其余按最近活动排，正在看的那行不会因为 updated_at 变化而跳走。
-//
-// 分组时不能沿用那个顺序：当前会话被提到首位，它所在的组也跟着
-// 排到最前，切一次会话整个列表就重排。这里按 updated_at 重排后分组，
-// 组的位置只由目录决定，与当前选中哪个会话无关。
+// 两种模式都直接用 Store.List 的顺序：它只按 updated_at 排，
+// 不把当前会话置顶，切换会话不会让列表动。
 func (s *Screen) sessionGroups(sessions *session.Store) []sessionGroup {
-	list := sessions.List()
-	if s.sessionGroupMode == sessionGroupCWD {
-		list = sortSessionsByActivity(list)
-	}
-	return groupSessions(list, s.sessionGroupMode)
+	return groupSessions(sessions.List(), s.sessionGroupMode)
 }
 
 func (s *Screen) sessionRow(c *ui.Context, theme Theme, msg locales.Messages, info protocol.SessionInfo, attached bool) {
@@ -111,8 +103,8 @@ func (s *Screen) sessionRow(c *ui.Context, theme Theme, msg locales.Messages, in
 		row.Background(nrgba(theme.Background))
 	}
 	row.Children(func() {
-		// 当前会话在分组模式下不再置顶，用一条竖线标出位置，
-		// 否则用户要在几个目录组里找自己正在看的那个。
+		// 当前会话不置顶，用一条竖线标出位置，
+		// 否则用户要在列表里找自己正在看的那个。
 		if selected {
 			ui.Box(c).Width(2).FillHeight().Radius(1).Shrink(0).Background(nrgba(theme.Accent))
 		}

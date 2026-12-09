@@ -62,22 +62,17 @@ func TestListOrderStableWhenTimestampsTie(t *testing.T) {
 	}
 }
 
-// 当前会话固定在首位：Runtime 每轮对话都会更新 updated_at，
-// 不固定的话正在看的行会突然跳走。
-func TestListKeepsCurrentSessionFirst(t *testing.T) {
+// 当前会话不置顶：切换会话不该改变列表顺序。
+func TestListDoesNotPinCurrentSession(t *testing.T) {
 	s := newStore()
 	s.merge(protocol.SessionInfo{ID: "old", UpdatedAt: "2026-12-01T09:00:00Z"})
 	s.merge(protocol.SessionInfo{ID: "current", UpdatedAt: "2026-12-01T10:00:00Z"})
 	s.merge(protocol.SessionInfo{ID: "newer", UpdatedAt: "2026-12-01T11:00:00Z"})
 	s.currentID = "current"
 
-	if got := s.List()[0].ID; got != "current" {
-		t.Fatalf("first row = %q, want the current session", got)
-	}
-	// 其余仍按最近活动倒序。
-	for i, want := range []string{"newer", "old"} {
-		if got := s.List()[i+1].ID; got != want {
-			t.Fatalf("row %d = %q, want %q", i+1, got, want)
+	for i, want := range []string{"newer", "current", "old"} {
+		if got := s.List()[i].ID; got != want {
+			t.Fatalf("row %d = %q, want %q", i, got, want)
 		}
 	}
 }
