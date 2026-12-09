@@ -182,7 +182,11 @@ func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, 
 					})
 				})
 			case i == len(rows):
-				tail(ctx)
+				// 进度行跟正文同一缩进：List 只留了最小内边距，
+				// 不补上会贴在左边缘，和上面的消息错开一截。
+				ui.Column(ctx).FillWidth().Padding(0, v.bodyInset).Children(func() {
+					tail(ctx)
+				})
 			default:
 				v.row(ctx, theme, rows[i])
 			}
