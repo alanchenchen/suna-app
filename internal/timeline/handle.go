@@ -85,6 +85,9 @@ func (t *Timeline) handleAskUser(data []byte) {
 	}
 	now := time.Now()
 	t.finishStreaming(now)
+	// 等回答不是工具在执行：不停掉计时的话，工具行会一直算下去，
+	// 看起来像卡住了。
+	t.suspendActiveTools()
 	t.setStage(StageAsk, now)
 	t.setInteraction(&Interaction{
 		ID:          params.ID,
@@ -109,6 +112,8 @@ func (t *Timeline) handleGuardConfirm(data []byte) {
 	}
 	now := time.Now()
 	t.finishStreaming(now)
+	// 等确认不是工具在执行：不停掉计时的话，工具行会一直算下去。
+	t.suspendActiveTools()
 	t.setStage(StageGuard, now)
 	t.setInteraction(&Interaction{
 		ID:            params.ID,

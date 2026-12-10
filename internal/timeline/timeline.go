@@ -83,6 +83,10 @@ type Entry struct {
 	// GuardReason 是 Runtime 拒绝该工具时给出的原因原文（自由文本，可能含路径）。
 	// 只在 ToolRejected 时可信；空值表示 Runtime 未提供，不猜。
 	GuardReason string
+	// AskAnswer 是用户对 askuser 的回答原文。
+	// 只有 askuser 工具会填：它本来就是用户自己输入的，不引入额外泄露。
+	// 仅实时可见：快照不带工具结果正文，重连后这一项为空。
+	AskAnswer string
 	// ToolFeedback 是实时结果元数据的安全投影；快照没有这些字段。
 	ToolFeedback  ToolFeedback
 	ToolStartedAt time.Time

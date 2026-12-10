@@ -1,6 +1,8 @@
 package timeline
 
 import (
+	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
@@ -72,10 +74,12 @@ func (t *Timeline) handleToolGuard(data []byte) {
 
 func (t *Timeline) handleToolEnd(data []byte) {
 	// 不解码工具的输出正文；聊天只消费执行状态和结构化元数据。
+	// 例外是 askuser：它的“输出”就是用户自己的回答，展开时该看得到。
 	var p struct {
 		SessionID string         `json:"session_id"`
 		ID        string         `json:"id"`
 		Tool      string         `json:"tool"`
+		Result    string         `json:"result"`
 		Error     bool           `json:"error"`
 		Metadata  map[string]any `json:"metadata"`
 	}
@@ -98,6 +102,10 @@ func (t *Timeline) handleToolEnd(data []byte) {
 		}
 		if e.Tool == p.Tool {
 			e.ToolFeedback = projectToolFeedback(protocol.ToolEndParams{Tool: p.Tool, Error: p.Error, Metadata: p.Metadata})
+		}
+		// 只对 askuser 读正文：它是用户自己的回答，展开时该看得到。
+		if e.Tool == askUserTool && !p.Error {
+			e.AskAnswer = askAnswerText(p.Result)
 		}
 		e.ToolEndedAt = now
 		if e.ToolStatus != ToolRejected {
@@ -131,4 +139,40 @@ func (t *Timeline) handleToolEnd(data []byte) {
 	if t.run != nil && t.run.Stage == StageTool && len(t.activeTools) == 0 {
 		t.setStage(StageWaitingAfterTool, now)
 	}
+}
+
+// suspendActiveTools 把正在跑的工具标为“等用户”，不再计时。
+//
+// 等确认或回答时，工具已经跑到一半、正在等人，不是还在执行。
+// 不改状态的话工具行会一直累加耗时，看起来像卡死。
+//
+// 不从 activeTools 里移除：工具确实还没结束，tool_end 仍要能
+// 把它算进“最后一个结束的工具”，否则 stage 会跳过 StageTool。
+func (t *Timeline) suspendActiveTools() {
+	for id := range t.activeTools {
+		if e := t.entry(id); e != nil && e.Kind == KindTool && e.ToolStatus == ToolRunning {
+			t.updateEntry(e, func(next *Entry) { next.ToolStatus = ToolGuard })
+		}
+	}
+}
+
+// askUserTool 是 Runtime 的提问工具名。
+const askUserTool = "askuser"
+
+// askAnswerText 从 askuser 的工具结果里取出回答。
+//
+// Runtime 返回 {"answer":"..."}；解析失败时原样返回，
+// 不因为格式意外就把用户看到的内容丢掉。
+func askAnswerText(result string) string {
+	result = strings.TrimSpace(result)
+	if result == "" {
+		return ""
+	}
+	var payload struct {
+		Answer string `json:"answer"`
+	}
+	if json.Unmarshal([]byte(result), &payload) == nil && payload.Answer != "" {
+		return payload.Answer
+	}
+	return result
 }
