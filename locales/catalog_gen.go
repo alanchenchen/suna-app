@@ -3850,16 +3850,6 @@ func (msgs Messages) ImagePreviewClose() string {
 	return Catalog.Format(msgs.locale, "imagePreviewClose", nil)
 }
 
-// UsageCacheHitRate says "Cache hit rate"
-// in the language the app shows.
-func UsageCacheHitRate() string { return In(i18n.Locale()).UsageCacheHitRate() }
-
-// UsageCacheHitRate says "Cache hit rate"
-// in the language of msgs.
-func (msgs Messages) UsageCacheHitRate() string {
-	return Catalog.Format(msgs.locale, "usageCacheHitRate", nil)
-}
-
 // UsageCacheHitValue says "{percent} · {tokens}"
 // in the language the app shows.
 func UsageCacheHitValue(percent string, tokens string) string {
@@ -3872,14 +3862,24 @@ func (msgs Messages) UsageCacheHitValue(percent string, tokens string) string {
 	return Catalog.Format(msgs.locale, "usageCacheHitValue", map[string]any{"percent": percent, "tokens": tokens})
 }
 
-// UsageLatestRequest says "Latest model request"
+// UsageCacheHitShort says "cached"
 // in the language the app shows.
-func UsageLatestRequest() string { return In(i18n.Locale()).UsageLatestRequest() }
+func UsageCacheHitShort() string { return In(i18n.Locale()).UsageCacheHitShort() }
 
-// UsageLatestRequest says "Latest model request"
+// UsageCacheHitShort says "cached"
 // in the language of msgs.
-func (msgs Messages) UsageLatestRequest() string {
-	return Catalog.Format(msgs.locale, "usageLatestRequest", nil)
+func (msgs Messages) UsageCacheHitShort() string {
+	return Catalog.Format(msgs.locale, "usageCacheHitShort", nil)
+}
+
+// UsageThisTurn says "This turn"
+// in the language the app shows.
+func UsageThisTurn() string { return In(i18n.Locale()).UsageThisTurn() }
+
+// UsageThisTurn says "This turn"
+// in the language of msgs.
+func (msgs Messages) UsageThisTurn() string {
+	return Catalog.Format(msgs.locale, "usageThisTurn", nil)
 }
 
 // ModelSearchOrEnter says "Search or enter a model ID"

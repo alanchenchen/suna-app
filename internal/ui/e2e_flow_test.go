@@ -261,7 +261,7 @@ func TestE2ECompactApplied(t *testing.T) {
 		t.Fatalf("footer retained stale or overly detailed usage in %q", tester.Texts())
 	}
 	workspaceClick(t, tester, locales.UsageContextSummary("65"))
-	for _, want := range []string{"130k / 200k", "987", "321"} {
+	for _, want := range []string{"130k / 200k", "321"} {
 		workspaceText(t, tester, want)
 	}
 }

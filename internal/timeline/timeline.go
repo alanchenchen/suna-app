@@ -166,6 +166,39 @@ type Usage struct {
 	ContextWindow   int
 	DurationMs      int64
 	TokensPerSec    float64
+
+	// 本轮累计：跨同一 run 的多次模型请求。
+	//
+	// 只累加能真实相加的量：输出是每轮新生成的，缓存读与输入是同一份
+	// 上下文的重复读取，所以缓存命中率按总输入加权，而不是各次平均。
+	// 输入不累加：每次请求都重读完整上下文，相加会虚高数倍。
+	TurnRunID        string
+	TurnInputTokens  int
+	TurnOutputTokens int
+	TurnCacheRead    int
+	TurnCacheKnown   bool
+	TurnDurationMs   int64
+	TurnRequests     int
+}
+
+// TurnSpeed 是本轮的平均生成速度：总输出 / 总时长。
+//
+// 不是各次速度的算术平均：短请求会拉低均值，与用户感知的“这轮多快”不符。
+func (u Usage) TurnSpeed() float64 {
+	if u.TurnOutputTokens <= 0 || u.TurnDurationMs <= 0 {
+		return 0
+	}
+	return float64(u.TurnOutputTokens) / (float64(u.TurnDurationMs) / 1000)
+}
+
+// TurnCachePercent 是本轮的缓存命中率：总缓存读 / 总输入。
+//
+// 第二个返回值表示数据是否可信；输入为零或缓存值越界时不可信。
+func (u Usage) TurnCachePercent() (float64, bool) {
+	if !u.TurnCacheKnown || u.TurnInputTokens <= 0 || u.TurnCacheRead < 0 || u.TurnCacheRead > u.TurnInputTokens {
+		return 0, false
+	}
+	return 100 * float64(u.TurnCacheRead) / float64(u.TurnInputTokens), true
 }
 
 // ContextPercent 返回上下文占用百分比；窗口未知时返回 0。

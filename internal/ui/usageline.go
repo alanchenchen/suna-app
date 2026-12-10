@@ -80,15 +80,16 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 				ui.Text(c, detail).FillWidth().Role(ui.RoleStatus).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			}
 		})
-		if u.InputTokens > 0 || u.OutputTokens > 0 || u.CacheReadTokens > 0 || u.TokensPerSec > 0 {
+		if u.TurnRequests > 0 {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.Text(c, msg.UsageLatestRequest()).FontSize(hintFontSize).Bold().TextColor(nrgba(theme.TextMuted))
-				usageDetail(c, theme, msg.UsageInput(), formatTokens(u.InputTokens))
-				usageDetail(c, theme, msg.UsageOutput(), formatTokens(u.OutputTokens))
-				usageDetail(c, theme, msg.UsageCacheHitRate(), cacheHitLabel(msg, u))
-				if u.TokensPerSec > 0 {
-					usageDetail(c, theme, msg.UsageSpeed(), fmt.Sprintf("%.0f t/s", u.TokensPerSec))
+				ui.Text(c, msg.UsageThisTurn()).FontSize(hintFontSize).Bold().TextColor(nrgba(theme.TextMuted))
+				// 关心成本的人先看速度与计费量：输入是三次请求实际计费的
+				// 总和（不是上下文大小），缓存命中紧挨着它，一眼看出省了多少。
+				if speed := u.TurnSpeed(); speed > 0 {
+					usageDetail(c, theme, msg.UsageSpeed(), fmt.Sprintf("%.0f t/s", speed))
 				}
+				usageDetail(c, theme, msg.UsageInput(), turnInputLabel(msg, u))
+				usageDetail(c, theme, msg.UsageOutput(), formatTokens(u.TurnOutputTokens))
 			})
 		}
 		if supportCompact {

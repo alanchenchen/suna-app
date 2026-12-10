@@ -57,17 +57,43 @@ func (t *Timeline) handleUsage(data []byte) {
 	if !t.matchesSession(params.SessionID) {
 		return
 	}
+	// 同一 run 的后续请求累加到本轮：输出与时长直接相加，
+	// 缓存与输入相加后再算比率，等价于按输入加权。
+	// 必须在覆盖前取出上一份：覆盖后拿到的就是新值。
+	//
+	// 用当前 run 的 ID 判断归属：Runtime 的 agent.usage 不带 run_id，
+	// 但这条事件总是属于当前 run，所以本地取即可。
+	runID := ""
+	if t.run != nil {
+		runID = t.run.ID
+	}
+	prev := t.usage
 	t.usage = Usage{
-		InputTokens:   params.InputTokens,
-		OutputTokens:  params.OutputTokens,
-		ContextTokens: params.ContextTokens,
-		ContextWindow: params.ContextWindow,
-		DurationMs:    params.DurationMs,
-		TokensPerSec:  params.TokensPerSec,
+		InputTokens:      params.InputTokens,
+		OutputTokens:     params.OutputTokens,
+		ContextTokens:    params.ContextTokens,
+		ContextWindow:    params.ContextWindow,
+		DurationMs:       params.DurationMs,
+		TokensPerSec:     params.TokensPerSec,
+		TurnRunID:        runID,
+		TurnInputTokens:  params.InputTokens,
+		TurnOutputTokens: params.OutputTokens,
+		TurnDurationMs:   params.DurationMs,
+		TurnRequests:     1,
 	}
 	if params.CacheReadTokens != nil && *params.CacheReadTokens >= 0 && *params.CacheReadTokens <= params.InputTokens {
 		t.usage.CacheReadKnown = true
 		t.usage.CacheReadTokens = *params.CacheReadTokens
+		t.usage.TurnCacheKnown = true
+		t.usage.TurnCacheRead = *params.CacheReadTokens
+	}
+	if runID != "" && prev.TurnRunID == runID {
+		t.usage.TurnInputTokens += prev.TurnInputTokens
+		t.usage.TurnOutputTokens += prev.TurnOutputTokens
+		t.usage.TurnDurationMs += prev.TurnDurationMs
+		t.usage.TurnRequests += prev.TurnRequests
+		t.usage.TurnCacheRead += prev.TurnCacheRead
+		t.usage.TurnCacheKnown = t.usage.TurnCacheKnown && prev.TurnCacheKnown
 	}
 	t.markDirty()
 }

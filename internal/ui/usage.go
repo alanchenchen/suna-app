@@ -40,13 +40,22 @@ func cacheHitLabel(msg locales.Messages, u timeline.Usage) string {
 		return "—"
 	}
 	percent := 100 * float64(u.CacheReadTokens) / float64(u.InputTokens)
-	percentLabel := fmt.Sprintf("%.0f%%", percent)
-	if percent > 0 && percent < 1 {
-		percentLabel = "<1%"
-	} else if u.CacheReadTokens < u.InputTokens && percent > 99 {
-		percentLabel = ">99%"
+	return msg.UsageCacheHitValue(cachePercentLabel(percent, u.CacheReadTokens, u.InputTokens), formatTokensPrecise(u.CacheReadTokens))
+}
+
+// cachePercentLabel 把命中率写成百分比，并保留 <1% 与 >99% 的边界。
+//
+// 直接四舍五入会把“几乎全命中”和“完全命中”写成同一个数，
+// 也会把“一点点命中”和“没命中”混为一谈。
+func cachePercentLabel(percent float64, read, input int) string {
+	label := fmt.Sprintf("%.0f%%", percent)
+	if read > 0 && percent < 1 {
+		return "<1%"
 	}
-	return msg.UsageCacheHitValue(percentLabel, formatTokensPrecise(u.CacheReadTokens))
+	if read < input && percent > 99 {
+		return ">99%"
+	}
+	return label
 }
 
 // 后台准备只出现在上下文入口，不影响输入；ready 也不改变用量。
@@ -165,4 +174,17 @@ func renderCompactRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
 	ui.Row(c).Key(entry.ID).FillWidth().Padding(4, 0, 12, 0).Children(func() {
 		ui.Text(c, label).FontSize(hintFontSize).TextColor(nrgba(ink))
 	})
+}
+
+// turnInputLabel 把本轮计费输入与缓存命中写在一起。
+//
+// 输入是各次请求实际计费的总和，不是上下文大小：成本按它算。
+// 缓存命中紧跟其后，一眼看出这笔输入里多少是省下的。
+func turnInputLabel(msg locales.Messages, u timeline.Usage) string {
+	total := formatTokens(u.TurnInputTokens)
+	percent, ok := u.TurnCachePercent()
+	if !ok {
+		return total
+	}
+	return total + " · " + cachePercentLabel(percent, u.TurnCacheRead, u.TurnInputTokens) + " " + msg.UsageCacheHitShort()
 }
