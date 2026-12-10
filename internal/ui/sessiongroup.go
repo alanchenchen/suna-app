@@ -17,9 +17,9 @@ import (
 type sessionGroupMode uint8
 
 const (
-	// sessionGroupRecent 把当前会话固定首位，其余按最近活动倒序。
+	// sessionGroupRecent 按最近活动倒序，不置顶当前会话。
 	sessionGroupRecent sessionGroupMode = iota
-	// sessionGroupCWD 按工作目录分组，组内按最近活动倒序。
+	// sessionGroupCWD 按工作目录分组，组按目录名排，组内按最近活动倒序。
 	sessionGroupCWD
 )
 

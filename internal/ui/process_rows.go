@@ -29,6 +29,8 @@ type Row struct {
 	category    processCategory
 	subtaskRoot *timeline.Entry
 	children    []*timeline.Entry
+	// TurnDuration 是本轮用时；有值时与这一行同一行展示，不单独占行。
+	TurnDuration *timeline.Entry
 }
 
 // BuildRows 只合并原始顺序中连续的同类工具。子任务以父 ID 聚合到首次观察的位置，
@@ -57,6 +59,17 @@ func buildRows(entries []*timeline.Entry, rows []Row) []Row {
 	var subtasks map[string]int
 	previousWasTool := false
 	for _, e := range entries {
+		if e.Kind == timeline.KindTurnDuration && len(rows) > 0 {
+			// 用时紧跟在本轮最后一条消息后：挂到那一行，
+			// 不再单独占一行，否则回复下方会多出一条只有时间的空行。
+			// 只挂到消息行：工具行没有“用时左、复制右”的布局，
+			// 挂上去反而会丢，此时让用时单独成行。
+			last := &rows[len(rows)-1]
+			if last.Entry != nil && last.Entry.Kind != timeline.KindTurnDuration {
+				last.TurnDuration = e
+				continue
+			}
+		}
 		if e.Kind != timeline.KindTool {
 			rows = append(rows, Row{Entry: e})
 			previousWasTool = false

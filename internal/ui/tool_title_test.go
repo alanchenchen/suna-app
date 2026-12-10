@@ -32,7 +32,7 @@ func TestToolTitleUsesIntentAlone(t *testing.T) {
 // 流式回复末尾带光标，完成后消失。
 func TestStreamingCursorFollowsReply(t *testing.T) {
 	entry := &timeline.Entry{ID: "a", Kind: timeline.KindAssistant, Text: "partial", Streaming: true}
-	tt := ui.NewTester(func(c *ui.Context) { NewTimelineView().assistantRow(c, LightTheme(), entry) }, 400, 200)
+	tt := ui.NewTester(func(c *ui.Context) { NewTimelineView().assistantRow(c, LightTheme(), entry, nil) }, 400, 200)
 	tt.SetLocale("zh-Hans")
 	// 光标隔半周期闪一次，单帧可能恰好是灭的；跑完一个完整周期再断言。
 	shown := false

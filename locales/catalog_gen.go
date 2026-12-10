@@ -2710,6 +2710,26 @@ func (msgs Messages) ChatConfirmClear() string {
 	return Catalog.Format(msgs.locale, "chatConfirmClear", nil)
 }
 
+// ProcessAskUser says "Asked you"
+// in the language the app shows.
+func ProcessAskUser() string { return In(i18n.Locale()).ProcessAskUser() }
+
+// ProcessAskUser says "Asked you"
+// in the language of msgs.
+func (msgs Messages) ProcessAskUser() string {
+	return Catalog.Format(msgs.locale, "processAskUser", nil)
+}
+
+// ProcessAskAnswer says "Your answer"
+// in the language the app shows.
+func ProcessAskAnswer() string { return In(i18n.Locale()).ProcessAskAnswer() }
+
+// ProcessAskAnswer says "Your answer"
+// in the language of msgs.
+func (msgs Messages) ProcessAskAnswer() string {
+	return Catalog.Format(msgs.locale, "processAskAnswer", nil)
+}
+
 // ProcessReasoningDone says "Thought"
 // in the language the app shows.
 func ProcessReasoningDone() string { return In(i18n.Locale()).ProcessReasoningDone() }

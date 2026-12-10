@@ -37,3 +37,12 @@ func formatElapsed(msg locales.Messages, elapsed time.Duration) string {
 		return msg.DurationHours(strconv.Itoa(int(elapsed.Hours())), strconv.Itoa(int(elapsed.Minutes())%60))
 	}
 }
+
+// renderTurnDurationInline 在本轮最后一行里显示用时。
+//
+// 与 renderTurnDuration 的区别：不占整行、不带底部间距，
+// 由调用方决定它和复制按钮怎么排。
+func renderTurnDurationInline(c *ui.Context, theme Theme, e *timeline.Entry) {
+	ui.Text(c, locales.TurnWorkedFor(formatElapsed(locales.In(c.Locale()), e.TurnDuration))).
+		FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted)).Grow(1).MinWidth(0)
+}

@@ -564,10 +564,13 @@ func (s *Screen) submit(text string) {
 		pending.AllowCustom && pending.CanReply {
 		if answer := strings.TrimSpace(text); answer != "" {
 			if result := s.reply(pending, "", answer); result != nil {
+				// 回答已发出：立即清空输入框，不等回复结果。
+				// 失败时卡片会显示错误，用户重新输入即可；
+				// 留着旧答案反而会被当成下一条消息。
+				c.Clear()
 				go func() {
-					if err := <-result; err == nil {
-						a.NotifyChange()
-					}
+					<-result
+					a.NotifyChange()
 				}()
 			}
 		}

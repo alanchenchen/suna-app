@@ -280,6 +280,8 @@
   "actionRemoveSteering": "Remove queued message",
   "actionDeleteChat": "Delete chat",
   "chatConfirmClear": "Clear permanently",
+  "processAskUser": "Asked you",
+  "processAskAnswer": "Your answer",
   "processReasoningDone": "Thought",
   "processCommands": "Commands",
   "processFiles": "Files",

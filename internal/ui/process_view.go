@@ -113,16 +113,9 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 			ui.Text(c, heading.elapsed).SingleLine().Shrink(0).FontSize(hintFontSize).TextColor(nrgba(ink))
 		}
 		if toggle != nil {
-			ui.Box(c).Role(ui.RoleNone).Size(10, 12).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-				x, y, fg := r.X, r.Y, nrgba(theme.TextMuted)
-				if expanded {
-					p.Line(x+2, y+4, x+5, y+7, 1.4, fg)
-					p.Line(x+5, y+7, x+8, y+4, 1.4, fg)
-				} else {
-					p.Line(x+3, y+3, x+6, y+6, 1.4, fg)
-					p.Line(x+6, y+6, x+3, y+9, 1.4, fg)
-				}
-			})
+			// 用 SVG 而不是 Painter.Line：紧凑行里手画线可能不足一像素，
+			// 整条会消失，只剩一个点。
+			disclosureChevron(c, theme, expanded)
 		}
 	})
 	return row
@@ -217,11 +210,19 @@ func (v *TimelineView) toolRow(c *ui.Context, theme Theme, row Row) {
 	if len(tools) == 1 {
 		heading := toolHeading(c, first)
 		var details func()
-		// exec 展开看完整命令；其他工具只在有计数时展开。
-		if command := singleToolCommand(first); command != "" {
+		switch {
+		case singleToolCommand(first) != "":
+			// exec 展开看完整命令。
+			command := singleToolCommand(first)
 			details = func() { showToolCommand(c, theme, command) }
-		} else if feedback := toolFeedbackLines(msg, first); len(feedback) > 0 {
-			details = func() { showToolFeedback(c, theme, feedback) }
+		case first.Tool == "askuser" && first.AskAnswer != "":
+			// askuser 展开看用户选了什么；问题在参数里，不重复。
+			answer := first.AskAnswer
+			details = func() { showAskAnswer(c, theme, answer) }
+		default:
+			if feedback := toolFeedbackLines(msg, first); len(feedback) > 0 {
+				details = func() { showToolFeedback(c, theme, feedback) }
+			}
 		}
 		v.processRow(c, theme, first.ID, category, heading, statusColor(theme, status), details)
 		return
@@ -579,4 +580,18 @@ func roundDuration(msg locales.Messages, started, ended time.Time, running bool)
 		return ""
 	}
 	return formatElapsed(msg, ended.Sub(started))
+}
+
+// showAskAnswer 展示用户对 askuser 的回答。
+//
+// 问题已经在卡片里问过，这里只给答案；但要有标签，
+// 否则单看一行文字看不出它是“我当时的回答”。
+func showAskAnswer(c *ui.Context, theme Theme, answer string) {
+	msg := locales.In(c.Locale())
+	ui.Scroll(c).FillWidth().MaxHeight(120).Scrollbars(true).Focusable().Label(msg.ProcessAskAnswer()).Children(func() {
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			ui.Text(c, msg.ProcessAskAnswer()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+			ui.Text(c, answer).FillWidth().FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted)).Selectable()
+		})
+	})
 }

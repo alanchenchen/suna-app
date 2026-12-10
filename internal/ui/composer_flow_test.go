@@ -232,12 +232,14 @@ func TestComposerFlowBlocksRunActionsAndRetainsDraft(t *testing.T) {
 			before := server.Calls()
 			tester.Key(0, ui.KeyEnter)
 			if tc.interaction {
-				// 决策与输入共用一张卡：Guard 不允许输入，就不画输入框与发送按钮。
-				for _, label := range []string{locales.ActionSend(), locales.ActionSteer(), locales.ActionStop()} {
+				// 决策与输入共用一张卡：Guard 不允许输入，就不画输入框与发送按钮；
+				// 但停止按钮保留，用户可能不想回答、直接结束本轮。
+				for _, label := range []string{locales.ActionSend(), locales.ActionSteer()} {
 					if tester.HasText(label) {
 						t.Fatalf("blocked composer still offers %q: %q", label, tester.Texts())
 					}
 				}
+				composerClickAt(t, tester, locales.ActionStop())
 			} else if tc.state != "" {
 				composerClickAt(t, tester, locales.ActionSteer())
 				composerClickAt(t, tester, locales.ActionStop())

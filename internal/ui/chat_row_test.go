@@ -14,7 +14,7 @@ import (
 func TestChatReplyCopyAccessibleAndExact(t *testing.T) {
 	v := NewTimelineView()
 	entry := &timeline.Entry{ID: "a", Kind: timeline.KindAssistant, Text: "# Heading\n\n**Exact** reply"}
-	tt := myui.NewTester(func(c *myui.Context) { v.assistantRow(c, LightTheme(), entry) }, 450, 240)
+	tt := myui.NewTester(func(c *myui.Context) { v.assistantRow(c, LightTheme(), entry, nil) }, 450, 240)
 	label := locales.CopyReply()
 	button, ok := tt.AccessByRole(myui.RoleButton, label)
 	if !ok || !button.Focusable || button.Disabled {
@@ -57,7 +57,7 @@ func TestChatReplyCopyAccessibleAndExact(t *testing.T) {
 func TestStreamingReplyShowsCurrentTextWithoutExtraPacing(t *testing.T) {
 	v := NewTimelineView()
 	entry := &timeline.Entry{ID: "a", Kind: timeline.KindAssistant, Text: "First partial reply", Streaming: true}
-	tt := myui.NewTester(func(c *myui.Context) { v.assistantRow(c, LightTheme(), entry) }, 450, 240)
+	tt := myui.NewTester(func(c *myui.Context) { v.assistantRow(c, LightTheme(), entry, nil) }, 450, 240)
 	if !tt.HasText(entry.Text) {
 		t.Fatalf("first delta hidden: %q", tt.Texts())
 	}

@@ -225,10 +225,13 @@ func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steerin
 			ui.Row(ctx).FillWidth().Padding(12, sendInset).
 				AlignItems(ui.Center).Gap(10).Children(func() {
 				if !typable {
-					// 不允许输入的形态：动作行直接占用这一行。
+					// 不允许输入的形态：决策动作占左侧，停止按钮留在右侧，
+					// 用户可能不想回答、直接结束本轮。
 					if decision != nil && decision.actions != nil {
-						decision.actions()
+						ui.Row(ctx).FillWidth().Grow(1).MinWidth(0).
+							AlignItems(ui.Center).Gap(8).Children(decision.actions)
 					}
+					c.stopButton(ctx, theme, run, blocked, onCancel)
 					return
 				}
 				if c.dragOver {
@@ -433,8 +436,10 @@ func (c *Composer) pasteImage(svc ui.Services) bool {
 // 运行中变成停止，用描边样式，避免与发送混淆。
 func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, decision *decisionView, onSend func(text string), onSteer func(text string), onCancel func()) {
 	// 回答模式：按钮是“发送回答”，不是停止或插话。
+	// 停止仍然保留：用户可能不想回答、直接结束本轮。
 	if decision != nil && decision.form == decisionAnswer {
 		c.answerButton(ctx, theme, decision)
+		c.stopButton(ctx, theme, run, blocked, onCancel)
 		return
 	}
 	if run.Active() {
@@ -456,17 +461,7 @@ func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run,
 			steer.OnClick(func() { c.submitRun(run, onSend, onSteer) })
 		}
 
-		btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize/2).
-			Role(ui.RoleButton).Label(locales.ActionStop()).Disabled(!canCancelRun(run, blocked) || onCancel == nil).
-			Background(nrgba(theme.Surface)).
-			Border(1, nrgba(theme.BorderStrong))
-		btn.Children(func() {
-			ui.Column(ctx).Fill().Center().Children(func() {
-				// 内嵌方块表示locales.ActionStop()，比文字更克制。
-				ui.Box(ctx).Size(10, 10).Radius(2).Background(nrgba(theme.TextMuted))
-			})
-		})
-		actionCursor(btn, canCancelRun(run, blocked) && onCancel != nil).OnClick(onCancel)
+		c.stopButton(ctx, theme, run, blocked, onCancel)
 		return
 	}
 
@@ -548,13 +543,13 @@ func composerRunBlocked(run *timeline.Run, interactionPending bool) bool {
 
 // canCancelRun 报告停止按钮是否可用。
 //
-// 压缩阶段算 blocked（不能发消息），但 Runtime 允许取消，所以这里单独放行。
+// 等用户确认或回答时也算可取消：用户可能不想回答，直接结束本轮。
+// Runtime 的 CancelCurrentRun 不检查交互状态，取消是允许的。
 func canCancelRun(run *timeline.Run, blocked bool) bool {
 	if !blocked {
 		return true
 	}
-	return run.Active() && run.CanControl &&
-		(run.Phase == protocol.AgentRunPhaseCompact || run.Stage == timeline.StageCompact)
+	return run.Active() && run.CanControl
 }
 
 func (c *Composer) cancelPending(run *timeline.Run) bool {
@@ -706,4 +701,23 @@ func phaseLabel(phase protocol.AgentRunPhase) string {
 // 与工具耗时、思考耗时共用 formatElapsed，避免同一个 App 里出现两种时长写法。
 func formatDuration(msg locales.Messages, d time.Duration) string {
 	return formatElapsed(msg, d)
+}
+
+// stopButton 是运行中的停止按钮。
+//
+// 单独抽出来：输入形态和决策形态都要它，后者没有输入框，
+// 但用户仍可能不想回答、直接结束本轮。
+func (c *Composer) stopButton(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, onCancel func()) {
+	enabled := canCancelRun(run, blocked) && onCancel != nil
+	btn := ui.Box(ctx).Size(sendSize, sendSize).Radius(sendSize/2).
+		Role(ui.RoleButton).Label(locales.ActionStop()).Disabled(!enabled).
+		Background(nrgba(theme.Surface)).
+		Border(1, nrgba(theme.BorderStrong))
+	btn.Children(func() {
+		ui.Column(ctx).Fill().Center().Children(func() {
+			// 内嵌方块表示停止，比文字更克制。
+			ui.Box(ctx).Size(10, 10).Radius(2).Background(nrgba(theme.TextMuted))
+		})
+	})
+	actionCursor(btn, enabled).OnClick(onCancel)
 }

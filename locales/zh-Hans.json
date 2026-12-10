@@ -280,6 +280,8 @@
   "actionRemoveSteering": "撤回排队消息",
   "actionDeleteChat": "删除对话",
   "chatConfirmClear": "永久清空",
+  "processAskUser": "询问你",
+  "processAskAnswer": "你的回答",
   "processReasoningDone": "已思考",
   "processCommands": "命令",
   "processFiles": "文件",

@@ -220,12 +220,13 @@ func (v *TimelineView) row(c *ui.Context, theme Theme, row Row) {
 	case timeline.KindUser:
 		body(func() { v.userRow(c, theme, entry) })
 	case timeline.KindAssistant:
-		body(func() { v.assistantRow(c, theme, entry) })
+		body(func() { v.assistantRow(c, theme, entry, row.TurnDuration) })
 	case timeline.KindReasoning:
 		body(func() { v.reasoningRow(c, theme, entry) })
 	case timeline.KindSkillLoad:
 		v.skillRow(c, theme, entry)
 	case timeline.KindTurnDuration:
+		// 没有可挂靠的上一行时才单独成行。
 		body(func() { renderTurnDuration(c, theme, entry) })
 	case timeline.KindCompact:
 		body(func() { renderCompactRow(c, theme, entry) })
@@ -288,9 +289,10 @@ func userMessageText(c *ui.Context, theme Theme, text string) {
 //
 // 流式时保留 Markdown 增量渲染，并在末尾画一个闪烁光标：没有它，
 // 用户分不清是模型还在写、还是已经卡住。该段完成后才提供复制。
-// 复制按钮绝对定位在回复右下角，不占流：它若占一行，正文与工具行之间
-// 会多出 28px 空隙，而那里本该是紧凑的。
-func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
+//
+// 底部一行放本轮用时与复制按钮：用时靠左、按钮靠右。
+// 没有用时时按钮仍靠右，不占额外行。
+func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.Entry, turnDuration *timeline.Entry) {
 	ui.Column(c).Key(entry.ID).FillWidth().Padding(6, 0, 14, 0).
 		Transition(enterTransition()).Children(func() {
 		if entry.Streaming {
@@ -298,9 +300,21 @@ func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.
 			return
 		}
 		markdown.View(c, entry.Text, &v.md)
-		if entry.Text != "" {
-			replyCopyAction(c, theme, entry.ID, entry.Text)
+		if entry.Text == "" && turnDuration == nil {
+			return
 		}
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			if turnDuration != nil {
+				renderTurnDurationInline(c, theme, turnDuration)
+			} else {
+				// 没有用时时把按钮推到右边：外层 Row 里没有可撑开的元素，
+				// 不补 Spacer 图标会贴在左边。
+				ui.Spacer(c).Grow(1)
+			}
+			if entry.Text != "" {
+				replyCopyAction(c, theme, entry.ID, entry.Text)
+			}
+		})
 	})
 }
 
@@ -428,7 +442,7 @@ func (v *InteractionView) build(c *ui.Context, theme Theme, interaction *timelin
 		switch form {
 		case decisionApprove:
 			// 不允许输入：拒绝/允许就是这一行的动作。
-			ui.Spacer(c).Grow(1)
+			// 不推 Spacer：右侧留给停止按钮。
 			actionCursor(ui.Button(c, locales.ActionReject()).Disabled(busy), !busy).
 				OnClick(func() { submit(timeline.GuardReject, "") })
 			actionCursor(ui.Button(c, locales.ActionAllow()).Disabled(busy), !busy).

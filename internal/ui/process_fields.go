@@ -68,6 +68,9 @@ func toolOperation(locale string, tool *timeline.Entry) string {
 		}
 	case "skill_start":
 		return msg.ProcessSkillStart()
+	case "askuser":
+		// 提问不是“其他工具”：它在流程里是一个明确的动作。
+		return msg.ProcessAskUser()
 	}
 	if server, name, ok := processMCPNames(tool.Tool); ok {
 		return humanMCPName(name) + " (" + humanMCPName(server) + ")"
