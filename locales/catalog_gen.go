@@ -2174,11 +2174,11 @@ func (msgs Messages) ErrorSaveImage() string {
 	return Catalog.Format(msgs.locale, "errorSaveImage", nil)
 }
 
-// DragHint says "Drop to add images"
+// DragHint says "Drop to add images or files"
 // in the language the app shows.
 func DragHint() string { return In(i18n.Locale()).DragHint() }
 
-// DragHint says "Drop to add images"
+// DragHint says "Drop to add images or files"
 // in the language of msgs.
 func (msgs Messages) DragHint() string {
 	return Catalog.Format(msgs.locale, "dragHint", nil)

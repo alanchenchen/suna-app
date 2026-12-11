@@ -184,6 +184,13 @@ const (
 // View 把决策与输入画成一张卡：Guard 时不允许输入，就不画输入框；
 // AskUser 允许自定义时，主输入框就是回答框。
 func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steering []*timeline.Steering, decision *decisionView, onSend func(text string), onSteer func(text string), onCancel func(), padding float32, footer ...func()) {
+	c.ViewWithDrag(ctx, theme, run, steering, decision, false, onSend, onSteer, onCancel, padding, footer...)
+}
+
+// ViewWithDrag 同 View，额外接收“文件悬在窗口其他位置”的状态。
+//
+// 无论落在窗口哪里，结果都进输入卡，所以卡上的高亮要两处取或。
+func (c *Composer) ViewWithDrag(ctx *ui.Context, theme Theme, run *timeline.Run, steering []*timeline.Steering, decision *decisionView, windowDrag bool, onSend func(text string), onSteer func(text string), onCancel func(), padding float32, footer ...func()) {
 	form := decisionNone
 	if decision != nil {
 		form = decision.form
@@ -210,12 +217,14 @@ func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steerin
 			}
 		}
 
-		// 拖拽：文件悬停时高亮卡片，松开后收集图片路径。
+		// 拖拽：文件悬停时高亮卡片，松开后分派到附件或草稿。
+		// 悬在窗口其他位置也算：结果同样进这张卡。
+		// 不能落地的形态不高亮：亮着却拒收会误导。
 		c.dragOver = false
 		if typable && !blocked {
-			c.dragOver = card.FileDragOver()
+			c.dragOver = windowDrag || card.FileDragOver()
 			if dropped := card.DroppedFiles(); len(dropped) > 0 {
-				c.addImages(imageAttachments(dropped))
+				c.acceptDrop(dropped)
 			}
 		}
 

@@ -48,6 +48,9 @@ type Screen struct {
 	chatConfirm chatConfirmation
 	// sessionGroupMode 是侧栏的排列方式，只在本次运行内有效。
 	sessionGroupMode sessionGroupMode
+	// windowDragOver 表示有文件悬在窗口任意位置：输入卡据此高亮，
+	// 因为无论落在哪里，结果都进输入卡。
+	windowDragOver bool
 }
 
 func NewScreen(a *app.App, theme Theme) *Screen {

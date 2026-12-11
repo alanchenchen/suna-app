@@ -227,7 +227,7 @@
   "errorReply": "Could not reply: ",
   "errorCompact": "Could not compact: ",
   "errorSaveImage": "Could not save the image: ",
-  "dragHint": "Drop to add images",
+  "dragHint": "Drop to add images or files",
   "otherClientLabel": "another client",
   "errorResume": "Could not continue this turn.",
   "actionChange": "Change",

@@ -227,7 +227,7 @@
   "errorReply": "回复失败：",
   "errorCompact": "整理失败：",
   "errorSaveImage": "保存图片失败：",
-  "dragHint": "松开以添加图片",
+  "dragHint": "松开以添加图片或文件",
   "otherClientLabel": "其它客户端",
   "errorResume": "未能继续本轮。",
   "actionChange": "更改",

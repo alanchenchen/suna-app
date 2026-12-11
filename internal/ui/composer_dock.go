@@ -19,7 +19,7 @@ func (s *Screen) composerDock(c *ui.Context, theme Theme, draft bool, padding fl
 		// 主输入框就是回答框。
 		decision = s.card.build(c, theme, tl.Interaction(), s.reply)
 	}
-	s.composer.View(c, theme, run, steering, decision, s.submit, s.steer, s.cancel, padding, func() {
+	s.composer.ViewWithDrag(c, theme, run, steering, decision, s.windowDragOver, s.submit, s.steer, s.cancel, padding, func() {
 		footer := ui.Column(c).FillWidth().Gap(2).Padding(1, 8, 7, 8)
 		// 决策进行中时底部操作与当前任务无关，但直接隐藏会让卡片高度跳动。
 		// 保留位置并置灰：高度稳定，也说明此刻不能改模型或压缩。

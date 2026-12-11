@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -11,10 +10,10 @@ import (
 
 // windowDrop 让整个窗口接住拖入的文件。
 //
-// 输入卡自己也是拖放目标，MyGo 取最内层：拖到输入卡上的图片仍进附件，
-// 其余区域落到这里。非图片文件转成路径文本插入草稿，用户可以直接
-// 拖一个文件进来继续对话，而不是先自己复制路径。
+// 结果与落点无关：图片进附件，其余（含目录）转成路径文本。
+// 输入卡自己也是拖放目标，MyGo 取最内层，两边走同一个 acceptDrop。
 func (s *Screen) windowDrop(root ui.Element) {
+	s.windowDragOver = root.FileDragOver()
 	dropped := root.DroppedFiles()
 	if len(dropped) == 0 {
 		return
@@ -23,22 +22,27 @@ func (s *Screen) windowDrop(root ui.Element) {
 	if c.busy() || s.app.Status() != app.StatusReady {
 		return
 	}
-	var images []string
-	var paths []string
-	for _, path := range dropped {
+	c.acceptDrop(dropped)
+}
+
+// acceptDrop 把拖入的文件分派到附件或草稿。
+//
+// 图片进附件（模型直接看图）；其余文件与目录转成路径文本，
+// 模型自己用工具读。目录也接受：“看看这个项目”是合理诉求。
+func (c *Composer) acceptDrop(paths []string) {
+	var images, others []string
+	for _, path := range paths {
 		if isImagePath(path) {
 			images = append(images, path)
 			continue
 		}
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
-			paths = append(paths, path)
-		}
+		others = append(others, path)
 	}
 	if len(images) > 0 {
 		c.addImages(imageAttachments(images))
 	}
-	if len(paths) > 0 {
-		c.insertPaths(paths)
+	if len(others) > 0 {
+		c.insertPaths(others)
 	}
 }
 

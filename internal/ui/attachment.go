@@ -12,12 +12,11 @@ import (
 
 // 支持的图片扩展名。
 //
-// 只做扩展名筛选，不做文件内容校验：真正的校验在 Runtime 的
-// media.ValidateImage 里（存在、常规文件、非符号链接、MIME）。
-// App 重复实现会导致两边判断不一致。
+// 与 Runtime 的 media 白名单一致（png/jpeg/webp/gif）：多写一种只会让
+// 用户以为能发，实际在 Runtime 入口被静默丢掉。
+// 只做扩展名筛选，不做内容校验：真正的校验在 Runtime 的 media.ValidateImage。
 var imageExtensions = map[string]bool{
-	".png": true, ".jpg": true, ".jpeg": true, ".gif": true,
-	".webp": true, ".bmp": true, ".heic": true, ".heif": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true,
 }
 
 // attachment 是输入区里一张待发送的图片。
