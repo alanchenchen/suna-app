@@ -67,7 +67,7 @@ internal/version       构建版本
 ## 开发规则
 
 - 单文件尽量 ≤ 700 行，接近上限按职责拆分。
-- 重要逻辑写中文注释（并发、状态机、错误恢复、重连、安全边界、缓存、protocol glue）；提示词模板用英文。
+- 重要逻辑写中文注释；注释只解释“为什么”，不复述代码在做什么，能删就删；提示词模板用英文。
 - 网络边界显式类型与校验；避免隐式 JSON 假设与无边界全局状态。
 - 始终处理 loading、empty、error、disconnected、permission、unsupported。
 - idiomatic Go：`context.Context`、明确 timeout、取消、有限缓冲、backpressure、可分类错误；每个 goroutine 能说明启动者、退出条件、channel 所有者与锁。
@@ -86,6 +86,7 @@ internal/version       构建版本
 - 决策显眼：Guard 与 AskUser 是唯一有视觉重量的元素，内嵌就地决策，不得自动批准、隐藏或绕过。
 - 状态用文字 + 图标 + 颜色共同表达；键盘可达、焦点可见、有屏幕阅读器标签。
 - 动效克制，遵循 reduced motion；非活动或隐藏窗口不调度动画帧。
+- 每完成一项 UI 功能，必须渲染 UI 图确认实际效果符合预期（文案、对齐、间距、层级、空/错状态），不能只看测试通过就交付；图确认后再清理。
 
 ## 测试与提交前检查
 
