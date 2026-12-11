@@ -23,6 +23,10 @@ import (
 // 其余部分靠排版与留白，不用卡片。
 type Composer struct {
 	draft string
+	// clearGeneration 每清空一次就加一，用作输入框的 Key。
+	// 原生输入法提交后，编辑器会把自己当作权威，外部清空会被覆盖；
+	// 换 Key 让它重建，新编辑器从空值开始。
+	clearGeneration uint64
 	// focus 表示输入框应获得焦点。
 	focus bool
 	// attachments 是待发送的图片，发送后清空。图片先留在内存，
@@ -133,9 +137,13 @@ func (c *Composer) Draft() string { return c.draft }
 func (c *Composer) Attachments() []attachment { return c.attachments }
 
 // Clear 清空草稿与附件。
+//
+// 同时推进清空代次：输入框的 Key 变一次，编辑器重建，
+// 否则原生输入法提交过的内容会把它覆盖回去。
 func (c *Composer) Clear() {
 	c.draft = ""
 	c.attachments = nil
+	c.clearGeneration++
 }
 
 // decisionView 是输入卡上方的决策区。
@@ -370,7 +378,11 @@ func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocke
 		placeholder = msg.InputPlaceholderAnswer()
 	}
 	// Base 不带默认的最小高度；按实际换行增高，六行后在文本区内滚动。
-	input := ui.TextAreaBase(ctx, &c.draft).
+	//
+	// Key 带清空代次：原生输入法提交后，MyGo 的编辑器会把自己当作权威，
+	// 外部把 draft 置空会被它覆盖回去。换一个 Key 让它重建，
+	// 新编辑器从空值开始。Key 必须在构造前给，不能事后补。
+	input := ui.TextAreaBase(ctx.Key(c.clearGeneration), &c.draft).
 		Placeholder(placeholder).
 		Label(placeholder).
 		ReadOnly(blocked).

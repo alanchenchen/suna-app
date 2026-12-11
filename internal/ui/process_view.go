@@ -529,7 +529,9 @@ func toolElapsed(c *ui.Context, msg locales.Messages, tool *timeline.Entry) stri
 		return ""
 	}
 	end := tool.ToolEndedAt
-	if tool.ToolStatus == timeline.ToolRunning || tool.ToolStatus == timeline.ToolGuard {
+	// 只对真正在执行的工具计时。ToolGuard 是“等人”，不是“在跑”：
+	// 继续累加会让人以为它卡住了。
+	if tool.ToolStatus == timeline.ToolRunning {
 		// 没有新事件时仍刷新可见的计时，不在缺少起点时推测耗时。
 		end = c.Now()
 		c.After(time.Second)

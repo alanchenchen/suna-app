@@ -681,7 +681,9 @@ func (s *Screen) cancel() {
 	c.startAction(s.app.NotifyChange, func() func() {
 		ctx := contextWithTimeout()
 		defer ctx.cancel()
-		latest, current := s.composerRunTarget()
+		// 用调用方已经选好的 run：压缩不属于 composerRunTarget 的路径，
+		// 这里再查一次会得到 nil，取消永远不会发生。
+		latest, current := s.app.Timeline().Run(), s.app.Control()
 		accepted := current == control && latest != nil && latest.ID == run.ID && control.Cancel(ctx.ctx, run.ID) == nil
 		return func() {
 			if accepted {
@@ -947,6 +949,23 @@ func (s *Screen) compactRunTarget() (*timeline.Run, *timeline.Controller) {
 	return run, control
 }
 
+// interactionRunTarget 返回正在等用户决策的 run，用于提供取消。
+//
+// 等确认或回答时 composerRunBlocked 为真（不能发消息），
+// 但用户可能不想回答、直接结束本轮，Runtime 也允许取消。
+func (s *Screen) interactionRunTarget() (*timeline.Run, *timeline.Controller) {
+	a := s.app
+	if a.Status() != app.StatusReady || a.CurrentSessionID() == "" {
+		return nil, nil
+	}
+	tl, control := a.Timeline(), a.Control()
+	run := tl.Run()
+	if control == nil || !run.Active() || run.ID == "" || !run.CanControl || tl.Interaction() == nil {
+		return nil, nil
+	}
+	return run, control
+}
+
 func (s *Screen) composerRunAction() (*timeline.Run, *timeline.Controller) {
 	c := s.composer
 	if c.busy() || c.stagedChat {
@@ -954,7 +973,10 @@ func (s *Screen) composerRunAction() (*timeline.Run, *timeline.Controller) {
 	}
 	run, control := s.composerRunTarget()
 	if run == nil {
-		// 压缩中不能发消息，但可以取消。
+		// 等决策与压缩都不能发消息，但都可以取消。
+		run, control = s.interactionRunTarget()
+	}
+	if run == nil {
 		run, control = s.compactRunTarget()
 	}
 	if c.cancelPending(run) {

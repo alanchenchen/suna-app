@@ -240,6 +240,12 @@ func TestComposerFlowBlocksRunActionsAndRetainsDraft(t *testing.T) {
 					}
 				}
 				composerClickAt(t, tester, locales.ActionStop())
+				// 停止是允许的：用户可能不想回答，直接结束本轮。
+				// 这里只要求它不把草稿当成新消息发出去。
+				if got := screen.composer.Draft(); got != "a note that must stay" {
+					t.Fatalf("stop discarded the draft: %q", got)
+				}
+				return
 			} else if tc.state != "" {
 				composerClickAt(t, tester, locales.ActionSteer())
 				composerClickAt(t, tester, locales.ActionStop())
