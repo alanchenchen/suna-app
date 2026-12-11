@@ -330,7 +330,5 @@ func (c *Conn) deliverResponse(response protocol.Response) {
 	}
 }
 
-// Closed 返回一个在连接关闭时关闭的 channel。
-//
-// 供上层监听断线并触发重连；channel 只关闭一次，可安全被多个 goroutine 等待。
+// Closed 供上层监听断线并触发重连；channel 只关闭一次，可安全被多个 goroutine 等待。
 func (c *Conn) Closed() <-chan struct{} { return c.closed }

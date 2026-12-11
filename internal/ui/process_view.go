@@ -121,7 +121,6 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 	return row
 }
 
-// processLeadMark 绘制行首标记，宽度固定为图标宽，保证同组各行左缘对齐。
 func processLeadMark(c *ui.Context, category processCategory, ink color.NRGBA, lead processLead) {
 	switch lead {
 	case leadIcon:
@@ -346,8 +345,6 @@ func toolTitle(locale string, tool *timeline.Entry) string {
 	return operation + " · " + detail
 }
 
-// toolDetailLabel 返回操作名后面的说明。
-//
 // exec 没有天然目标，只有意图：Runtime 在 tool_start 公布了模型用用户语言写的一步意图，
 // 它比命令原文简短、比从命令里猜程序名准确。意图缺失时不补造，也不猜白名单。
 func toolDetailLabel(tool *timeline.Entry) string {
@@ -369,7 +366,6 @@ func formatBytes(n int64) string {
 	}
 }
 
-// toolResultBadges 返回主行上的结果摘要：搜索匹配数、HTTP 状态与大小。
 func toolResultBadges(msg locales.Messages, tool *timeline.Entry) []string {
 	var badges []string
 	if n := tool.ToolFeedback.MatchedFiles; n != nil {
@@ -454,8 +450,6 @@ func showToolFeedback(c *ui.Context, theme Theme, lines []string) {
 	}
 }
 
-// singleToolCommand 返回需要展开查看的完整命令。
-//
 // 只对前台 exec 有意义：后台与轮询的主行已经说清了动作，
 // 展开一堆参数只会淹没结果。
 func singleToolCommand(tool *timeline.Entry) string {

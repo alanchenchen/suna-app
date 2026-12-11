@@ -9,9 +9,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// Current 返回当前构建的版本号。
-//
-// 开发构建（go run / go build）没有链接版本，返回 "dev"。
+// Current 对开发构建（go run / go build）返回 "dev"：它们没有链接版本。
 func Current() string {
 	if v := mygo.App.Version(); v != "" {
 		return v

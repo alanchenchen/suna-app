@@ -32,7 +32,6 @@ func IsSubtaskRoot(entry *Entry) bool {
 	return entry != nil && entry.Kind == KindTool && entry.Tool == spawnToolName && entry.SubtaskParent == ""
 }
 
-// Children 返回某个 spawn 条目下的子工具行，顺序与事件顺序一致。
 func (t *Timeline) Children(parentID string) []*Entry {
 	if parentID == "" {
 		return nil
@@ -48,7 +47,6 @@ func (t *Timeline) Children(parentID string) []*Entry {
 	return out
 }
 
-// Subtasks 返回时间线上的所有 spawn 条目。
 func (t *Timeline) Subtasks() []*Entry {
 	t.mu.RLock()
 	defer t.mu.RUnlock()

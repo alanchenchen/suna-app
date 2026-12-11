@@ -43,7 +43,6 @@ type RuntimeUpdateState struct {
 	Install runtime.InstallProgress
 }
 
-// RuntimeUpdate 返回更新进度，通过既有 SetOnChange 通知变化。
 func (a *App) RuntimeUpdate() RuntimeUpdateState {
 	a.mu.RLock()
 	defer a.mu.RUnlock()

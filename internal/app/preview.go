@@ -24,16 +24,13 @@ func (a *App) SetEndpointForTest(endpoint string) {
 	a.mu.Unlock()
 }
 
-// SetConfigForTest 注入配置，供视图测试构造“有模型 / 无模型”场景。
-//
-// 仅供测试使用：真实路径通过 LoadConfig 从 Runtime 读取。
+// SetConfigForTest 仅供测试使用：真实路径通过 LoadConfig 从 Runtime 读取。
 func (a *App) SetConfigForTest(config *protocol.ConfigParams) {
 	a.mu.Lock()
 	a.config = config
 	a.mu.Unlock()
 }
 
-// SetMCPServersForTest 注入 MCP server 列表，供状态合并测试使用。
 func (a *App) SetMCPServersForTest(servers []protocol.MCPServerInfo) {
 	a.mu.Lock()
 	a.mcpServers = servers

@@ -9,7 +9,6 @@ import (
 	"github.com/alanchenchen/suna-app/internal/protocol"
 )
 
-// Memory 返回最近一次读取的记忆列表。
 func (a *App) Memory() []protocol.MemoryItem {
 	a.mu.RLock()
 	memories := a.memories
@@ -51,7 +50,6 @@ func (a *App) DeleteMemory(ctx context.Context, id string) error {
 	return a.LoadMemory(ctx)
 }
 
-// Skills 返回最近一次读取的 Skill 列表。
 func (a *App) Skills() []protocol.SkillInfo {
 	a.mu.RLock()
 	skills := a.skills
@@ -93,7 +91,6 @@ func (a *App) SetSkillEnabled(ctx context.Context, name, scope string, enabled b
 	return a.LoadSkills(ctx)
 }
 
-// MCPServers 返回最近一次读取的 MCP server 列表。
 func (a *App) MCPServers() []protocol.MCPServerInfo {
 	a.mu.RLock()
 	servers := slices.Clone(a.mcpServers)

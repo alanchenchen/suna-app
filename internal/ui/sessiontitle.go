@@ -38,7 +38,6 @@ func shouldAutoTitle(info protocol.SessionInfo) bool {
 	return title == "" || title == defaultSessionTitle(info.CWD)
 }
 
-// defaultSessionTitle 返回 cwd 的默认标题。
 func defaultSessionTitle(cwd string) string {
 	base := strings.TrimSpace(filepath.Base(cwd))
 	if base == "" || base == "." || base == string(filepath.Separator) {
@@ -47,8 +46,6 @@ func defaultSessionTitle(cwd string) string {
 	return base
 }
 
-// sessionLabel 返回侧栏里会话的展示名。
-//
 // 优先标题；没有标题时退回 cwd 的 basename，最后退回会话 ID 前缀。
 func sessionLabel(info protocol.SessionInfo) string {
 	if title := strings.TrimSpace(info.Title); title != "" {

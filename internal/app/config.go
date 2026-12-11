@@ -9,7 +9,6 @@ import (
 	"github.com/alanchenchen/suna-app/internal/runtime"
 )
 
-// Config 返回最近一次读取的配置快照。
 func (a *App) Config() *protocol.ConfigParams {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -22,7 +21,6 @@ func (a *App) LoadConfig(ctx context.Context, hello *protocol.HelloResult) error
 	return err
 }
 
-// SetActiveModel 切换新会话的默认模型，不更改既有会话的 model_ref。
 func (a *App) SetActiveModel(ctx context.Context, hello *protocol.HelloResult, modelRef string) error {
 	params := protocol.ConfigSetParams{
 		Action:      protocol.ConfigActionActivate,

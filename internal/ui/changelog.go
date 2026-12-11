@@ -15,7 +15,6 @@ import (
 // 同一份文件：App 里看到的就是 Release 正文里的那段。
 const changelogName = "CHANGELOG.md"
 
-// currentReleaseNotes 返回当前版本的更新记录，读不到时返回空。
 func currentReleaseNotes() string {
 	path, err := mygo.App.Path(mygo.PathResources)
 	if err != nil || path == "" {

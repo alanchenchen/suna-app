@@ -25,9 +25,7 @@ func StableReleaseTag(tag string) bool {
 		!strings.ContainsAny(tag, "+-") && semver.IsValid(tag) && semver.Canonical(tag) == tag
 }
 
-// FetchPairedTag 返回当前 App 版本验收过的 Runtime 版本。
-//
-// 它来自同一 release 里的 suna-app-info.json，不再链接进二进制：
+// FetchPairedTag 读同一 release 里的 suna-app-info.json，不链接进二进制：
 // 发版时只维护一处，App 更新后读自己版本的元信息。
 // 读不到时返回空串，调用方保留现状而不猜版本。
 func FetchPairedTag(ctx context.Context, appVersion string) string {

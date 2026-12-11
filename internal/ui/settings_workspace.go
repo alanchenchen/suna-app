@@ -49,8 +49,6 @@ func (s *Settings) configUnavailable() string {
 	}
 }
 
-// workspaceField 绘制安全边界：一行可点的目录，加选择/禁用。
-//
 // 「禁用」不是置空：它把边界设为关闭，Runtime 不再把工具限制在任何目录内。
 func (s *Settings) workspaceField(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
 	msg := locales.In(c.Locale())

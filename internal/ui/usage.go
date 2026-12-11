@@ -77,8 +77,6 @@ func compactBlocking(state *protocol.CompactState) bool {
 		(state.State == "preparing" || state.State == "ready")
 }
 
-// compactWaitStatus 返回压缩等待提示，带已用时长。
-//
 // 没有时长时界面看起来像卡住了；用户只能去 TUI 确认还在跑。
 // 与 TUI 一致：Runtime 上报的准备耗时 + 本地从收到起的时长。
 func compactWaitStatus(c *ui.Context, msg locales.Messages, state *protocol.CompactState, receivedAt time.Time) string {

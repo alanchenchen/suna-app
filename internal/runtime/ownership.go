@@ -34,9 +34,7 @@ func Detect() (Ownership, string) {
 	return OwnershipNone, ""
 }
 
-// DataDir 返回 Runtime 数据目录（~/.suna）。
-//
-// App 与 TUI 共用同一个目录：配置、记忆、Skill、主题都在这里，
+// DataDir 是 App 与 TUI 共用的目录：配置、记忆、Skill、主题都在这里，
 // 不额外引入第二个数据根。
 func DataDir() string {
 	home, err := userHomeDir()

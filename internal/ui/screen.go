@@ -50,7 +50,6 @@ type Screen struct {
 	sessionGroupMode sessionGroupMode
 }
 
-// NewScreen 创建主视图。
 func NewScreen(a *app.App, theme Theme) *Screen {
 	composer := NewComposer()
 	screen := &Screen{
@@ -75,13 +74,11 @@ func NewScreen(a *app.App, theme Theme) *Screen {
 	return screen
 }
 
-// SetTheme 切换深浅色。
 func (s *Screen) SetTheme(theme Theme) {
 	s.theme = theme
 	s.status.theme = theme
 }
 
-// View 绘制整个窗口。
 func (s *Screen) View(c *ui.Context) {
 	s.composer.finishAction()
 	// 把 App 配色映射到 MyGo 控件主题：按钮、输入框、滚动条都读它。
@@ -161,8 +158,6 @@ func (s *Screen) View(c *ui.Context) {
 	s.tl.viewer.view(c, theme)
 }
 
-// advancePet 同步宠物表情并推进相位。
-//
 // 只为实际变化的表情安排帧；隐藏或不在前台时不主动重绘。
 func (s *Screen) advancePet(c *ui.Context) {
 	s.syncPet()
@@ -381,7 +376,6 @@ func shortModelRef(ref string) string {
 	return ref
 }
 
-// body 绘制主体：空状态或消息流 + 输入区。
 func (s *Screen) body(c *ui.Context, theme Theme) {
 	tl := s.app.Timeline()
 	tail := s.liveTail(theme)
@@ -421,7 +415,6 @@ func (s *Screen) wideLayout(c *ui.Context) bool {
 	return width >= wideWindowWidth
 }
 
-// sidebarTargetWidth 返回当前窗口宽度下的侧边栏宽度。
 func (s *Screen) sidebarTargetWidth(c *ui.Context) float32 {
 	if s.wideLayout(c) {
 		return sidebarWidthWide
@@ -429,8 +422,6 @@ func (s *Screen) sidebarTargetWidth(c *ui.Context) float32 {
 	return sidebarWidth
 }
 
-// emptyState 绘制空状态：居中的宠物、引导文案与输入区。
-//
 // 不用 Center：它让子元素按内容宽度布局，输入框撑不开。
 // 用上下 Spacer 推中，左右 padding 限制阅读宽度。
 func (s *Screen) emptyState(c *ui.Context, theme Theme) {
@@ -482,8 +473,6 @@ func (s *Screen) emptyState(c *ui.Context, theme Theme) {
 	})
 }
 
-// cwdPicker 绘制工作目录选择行。
-//
 // 默认用户目录；点“选择…”打开系统文件夹选择器。
 // 这里选的值就是首条消息创建会话时用的 cwd。
 func (s *Screen) cwdPicker(c *ui.Context, theme Theme) {
@@ -509,8 +498,6 @@ func (s *Screen) cwdPicker(c *ui.Context, theme Theme) {
 	})
 }
 
-// suggestions 绘制几条示例提示。
-//
 // 点击只填入输入框，不自动发送：示例是“帮我想开头”的脚手架，
 // 用户通常要改一改再发，直接发送会让人来不及反应。
 func (s *Screen) suggestions(c *ui.Context, theme Theme) {
@@ -538,7 +525,6 @@ func (s *Screen) suggestions(c *ui.Context, theme Theme) {
 
 // interaction 已并入输入卡（composerDock），不再单独绘制。
 
-// toastView 绘制短暂提示。
 func (s *Screen) toastView(c *ui.Context, theme Theme) {
 	if s.toast != "" {
 		c.AddToast(ui.Toast{ID: "chat-action", Title: s.toast, Type: "error"})
@@ -929,8 +915,6 @@ func (s *Screen) composerRunTarget() (*timeline.Run, *timeline.Controller) {
 	return run, control
 }
 
-// compactRunTarget 返回正在压缩的 run，用于提供取消。
-//
 // 压缩阶段被 composerRunBlocked 挡住（不能发消息），但 Runtime 允许取消，
 // 所以单独给停止按钮一条路径。
 func (s *Screen) compactRunTarget() (*timeline.Run, *timeline.Controller) {
@@ -949,8 +933,6 @@ func (s *Screen) compactRunTarget() (*timeline.Run, *timeline.Controller) {
 	return run, control
 }
 
-// interactionRunTarget 返回正在等用户决策的 run，用于提供取消。
-//
 // 等确认或回答时 composerRunBlocked 为真（不能发消息），
 // 但用户可能不想回答、直接结束本轮，Runtime 也允许取消。
 func (s *Screen) interactionRunTarget() (*timeline.Run, *timeline.Controller) {
@@ -1109,8 +1091,6 @@ func (s *Screen) needsModelSetup() bool {
 	return len(config.Models) == 0
 }
 
-// modelSetup 绘制无模型时的引导。
-//
 // 这是硬前置：没有模型无法对话，所以直接给一个明确的动作，
 // 而不是让用户先输入再收到错误。
 func (s *Screen) modelSetup(c *ui.Context, theme Theme) {

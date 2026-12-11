@@ -64,12 +64,10 @@ func copyMemories(items []protocol.MemoryItem) []protocol.MemoryItem {
 	return copy
 }
 
-// NewSettings 创建设置视图。
 func NewSettings(a *app.App) *Settings {
 	return &Settings{app: a, theme: LightTheme(), workspace: workspaceEditor{pick: pickWorkspaceDirectory}}
 }
 
-// SetTheme 切换深浅色。
 func (s *Settings) SetTheme(theme Theme) { s.theme = theme }
 
 // BindWindow 将后台任务结果交给设置窗口自己的 Window.Update。
@@ -93,7 +91,6 @@ func (s *Settings) Close() {
 // 滚很久。限高后每块都在自己的区域内滚，三块都能一眼看到。
 const settingsListMaxHeight float32 = 240
 
-// View 绘制设置窗口。连接和 config.state 更新由 App 持有，因此每帧只读一份快照。
 func (s *Settings) View(c *ui.Context) {
 	c.SetTheme(mygoTheme(s.theme))
 	theme, config := s.theme, s.app.Config()
@@ -196,7 +193,6 @@ func (s *Settings) runBackground(work func(context.Context) func()) {
 	}()
 }
 
-// tabs 绘制页签。
 func (s *Settings) tabs(c *ui.Context) {
 	msg := locales.In(c.Locale())
 	ui.Row(c).FillWidth().Height(settingsTabsHeight).Role(ui.RoleTabList).Gap(6).Children(func() {
@@ -218,8 +214,6 @@ func (s *Settings) tabButton(c *ui.Context, theme Theme, tab SettingsTab, label 
 	}
 }
 
-// general 绘制通用页：外观、语言、安全边界、附件。
-//
 // 外观只影响 App 自身，不读写 Runtime 的 theme（那是 TUI 的主题名）。
 // 会话工作目录不在这里：共享工作区只是 Guard 的边界。
 func (s *Settings) general(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
@@ -231,8 +225,6 @@ func (s *Settings) general(c *ui.Context, theme Theme, config *protocol.ConfigPa
 	})
 }
 
-// languageField 绘制语言选择：每个支持的语言一个按钮。
-//
 // 切换立即生效：视图是状态的纯函数，下一帧就重建为新语言。
 func (s *Settings) languageField(c *ui.Context, theme Theme) {
 	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
@@ -254,8 +246,6 @@ func (s *Settings) languageField(c *ui.Context, theme Theme) {
 	})
 }
 
-// about 绘制关于页：版本与更新记录。
-//
 // 版本与更新属于 App 自身，不混在通用设置里。
 func (s *Settings) about(c *ui.Context, theme Theme) {
 	s.versionsSection(c, theme)
@@ -291,7 +281,6 @@ func (s *Settings) attachmentsField(c *ui.Context, theme Theme) {
 	})
 }
 
-// advanced 绘制高级页。
 func (s *Settings) advanced(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
 	if status := s.configUnavailable(); status != "" {
 		ui.Text(c, status).FillWidth().TextColor(nrgba(theme.TextMuted))
@@ -379,8 +368,6 @@ func (s *Settings) resourceError(c *ui.Context, theme Theme, index int, label st
 	return true
 }
 
-// skillsSection 绘制 Skill 列表与开关。
-//
 // 列表限高内滚：Skill 可以多到几十个，不限高会把 MCP 和记忆推出屏幕，
 // 用户只能在外层页面里滚很久。滚动条常显，否则看不出这里还能滚。
 func (s *Settings) skillsSection(c *ui.Context, theme Theme) {
@@ -480,7 +467,6 @@ func (s *Settings) mcpSection(c *ui.Context, theme Theme) {
 	})
 }
 
-// memorySection 绘制记忆列表，带删除入口。
 func (s *Settings) memorySection(c *ui.Context, theme Theme) {
 	memories := s.app.Memory()
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -610,15 +596,12 @@ func mcpStateLabel(state protocol.MCPServerState) string {
 	return string(state)
 }
 
-// toggleSkill 切换 Skill 开关。
 func (s *Settings) toggleSkill(skill protocol.SkillInfo) {
 	s.request(func(ctx context.Context) error {
 		return s.app.SetSkillEnabled(ctx, skill.Name, skill.Scope, !skill.Enabled)
 	})
 }
 
-// toggleMCP 切换 MCP server 开关。
-//
 // 不占用 busy：启动要拉起子进程并握手，可能几十秒，不能把整个窗口锁住。
 // 只标记该 server 为 pending，避免重复点击。
 func (s *Settings) toggleMCP(server protocol.MCPServerInfo) {

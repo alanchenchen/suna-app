@@ -19,7 +19,6 @@ type requestContext struct {
 	cancel context.CancelFunc
 }
 
-// contextWithTimeout 创建带超时的请求上下文。
 func contextWithTimeout() requestContext {
 	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 	return requestContext{ctx: ctx, cancel: cancel}

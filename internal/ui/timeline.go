@@ -11,11 +11,9 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// TimelineView 绘制消息流。
 type TimelineView struct {
 	md     markdown.Options
 	viewer imageViewer
-	// cwd 返回当前会话的工作目录，供 Markdown 相对路径解析。
 	// 只在 UI 线程读写。
 	cwd func() string
 	// locale 是当前界面语言，供链接右键菜单取文案。
@@ -62,7 +60,6 @@ const (
 // 读起来会像两种字体，虽然字号其实一样。
 const bodyLineHeight float32 = 1.65
 
-// NewTimelineView 创建消息流视图。
 func NewTimelineView() *TimelineView {
 	return &TimelineView{
 		expanded: make(map[string]bool),
@@ -75,14 +72,12 @@ func NewTimelineView() *TimelineView {
 	}
 }
 
-// SetCWD 注入当前会话工作目录的读取函数，供 Markdown 链接解析相对路径。
 func (v *TimelineView) SetCWD(cwd func() string) {
 	v.cwd = cwd
 	onLink, menu := mdLinkOptions(func() string { return v.locale }, cwd)
 	v.md.OnLink, v.md.LinkMenu = onLink, menu
 }
 
-// SetExpanded 注入展开状态表。
 func (v *TimelineView) SetExpanded(expanded map[string]bool) {
 	v.expanded = expanded
 }
@@ -193,8 +188,6 @@ func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, 
 		})
 }
 
-// row 绘制一行。
-//
 // 每条带稳定的 Key，让 Transition 能识别“新行入场”而不是每帧重建：
 // 消息出现时淡入并轻微上浮，与 AGENTS.md 约定的三种动效一致。
 func (v *TimelineView) row(c *ui.Context, theme Theme, row Row) {
@@ -236,8 +229,6 @@ func (v *TimelineView) row(c *ui.Context, theme Theme, row Row) {
 // enterMotion 是消息入场的初始位移（DIP）。
 const enterMotion float32 = 6
 
-// enterTransition 返回消息入场动效。
-//
 // 用弹簧而不是固定时长：流式追加时行高持续变化，弹簧能保持连续。
 func enterTransition() ui.ElementTransition {
 	return ui.ElementTransition{
@@ -247,8 +238,6 @@ func enterTransition() ui.ElementTransition {
 	}
 }
 
-// userRow 绘制用户消息。
-//
 // 左右布局：用户消息靠右、带底色块，助手回复靠左、无底色。
 // 宽度限制在 78%，保证长消息不会拉成细长条，同时与助手回复
 // 形成清晰的位置对比。
@@ -285,8 +274,6 @@ func userMessageText(c *ui.Context, theme Theme, text string) {
 	}
 }
 
-// assistantRow 绘制助手回复。
-//
 // 流式时保留 Markdown 增量渲染，并在末尾画一个闪烁光标：没有它，
 // 用户分不清是模型还在写、还是已经卡住。该段完成后才提供复制。
 //
@@ -343,9 +330,7 @@ func streamingSource(c *ui.Context, text string) string {
 	return text + streamingCursor
 }
 
-// InteractionView 绘制 Guard / AskUser 决策卡。
-//
-// 这是唯一有视觉重量的元素：必须显眼，因为用户必须就地决策。
+// InteractionView 是唯一有视觉重量的元素：必须显眼，因为用户必须就地决策。
 type InteractionView struct {
 	// draft 是当前交互的草稿与请求状态，按交互 ID 保留。
 	// 只在 UI 线程读写。

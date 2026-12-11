@@ -94,8 +94,6 @@ func fileURLPath(u *url.URL) string {
 	return path
 }
 
-// mdLinkOptions 返回消息流用的 Markdown 链接钩子。
-//
 // 只处理点击与右键菜单：链接的配色、图标交给 MyGo 默认值，
 // 避免在正文里制造第二套视觉语言。locale 与 cwd 都在菜单弹出时
 // 才读，因为菜单回调拿不到 ui.Context。

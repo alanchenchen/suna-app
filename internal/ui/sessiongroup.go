@@ -61,8 +61,6 @@ func groupSessions(list []protocol.SessionInfo, mode sessionGroupMode) []session
 	return groups
 }
 
-// sessionGroupLabel 返回组标题。
-//
 // 未设置 cwd 的会话归到一个通用组，而不是显示空标题。
 func sessionGroupLabel(cwd string) string {
 	if strings.TrimSpace(cwd) == "" {
@@ -107,8 +105,6 @@ func relativeSessionTime(msg locales.Messages, value string, now time.Time) stri
 	}
 }
 
-// sessionMeta 返回会话行第二行的内容：目录与最近活动时间。
-//
 // 分组模式下目录已经在组标题里，只显示时间，避免每行重复同一路径。
 // 不分组时只给目录最后一段：完整路径在侧栏宽度下会把时间挤掉，
 // 而时间正是这一行要回答的问题。
@@ -125,8 +121,6 @@ func sessionMeta(msg locales.Messages, info protocol.SessionInfo, mode sessionGr
 	return strings.Join(parts, " · ")
 }
 
-// shortCWD 返回行内用的短目录：只保留最后一段。
-//
 // 会话没有自定义标题时，标题本身就是这一段；再写一遍等于占掉时间的位置，
 // 所以此时多带一级父目录，既避开重复，也能分开两个同名的目录。
 func shortCWD(cwd, label string) string {

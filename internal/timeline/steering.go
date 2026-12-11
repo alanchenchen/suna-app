@@ -35,7 +35,6 @@ func (s *Steering) Pending() bool {
 	return s != nil && s.State == protocol.SteeringQueued
 }
 
-// Steering 返回当前排队的运行中消息，按提交顺序。
 func (t *Timeline) Steering() []*Steering {
 	t.mu.RLock()
 	out := make([]*Steering, len(t.steering))

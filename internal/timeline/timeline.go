@@ -255,7 +255,6 @@ type Timeline struct {
 	dirty bool
 }
 
-// New 创建空时间线。
 func New() *Timeline {
 	return &Timeline{byID: make(map[string]*Entry)}
 }
@@ -310,7 +309,6 @@ func (t *Timeline) Flush() {
 
 func (t *Timeline) markDirty() { t.dirty = true }
 
-// Entries 返回时间线条目的只读快照。
 func (t *Timeline) Entries() []*Entry {
 	t.mu.RLock()
 	out := make([]*Entry, len(t.entries))
@@ -384,7 +382,6 @@ func (t *Timeline) Interaction() *Interaction {
 	return interaction
 }
 
-// LatestUsage 返回最近一次用量统计。
 func (t *Timeline) LatestUsage() Usage {
 	t.mu.RLock()
 	usage := t.usage
@@ -392,7 +389,6 @@ func (t *Timeline) LatestUsage() Usage {
 	return usage
 }
 
-// Compact 返回最近一次压缩状态。
 func (t *Timeline) Compact() *protocol.CompactState {
 	t.mu.RLock()
 	compact := t.compact
@@ -459,7 +455,6 @@ func (t *Timeline) CompactAppliedAt() time.Time {
 	return t.compactAppliedAt
 }
 
-// CompactReceivedAt 返回首次收到当前 compact_id 的本地时刻。
 func (t *Timeline) CompactReceivedAt() time.Time {
 	t.mu.RLock()
 	defer t.mu.RUnlock()

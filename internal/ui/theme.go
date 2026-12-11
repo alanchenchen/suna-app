@@ -101,7 +101,6 @@ func hexPair(s string) uint8 {
 	return value(s[0])<<4 | value(s[1])
 }
 
-// withAlpha 返回同色但指定透明度。
 func withAlpha(c color.NRGBA, a uint8) color.NRGBA {
 	c.A = a
 	return c

@@ -9,8 +9,6 @@ import (
 	"strings"
 )
 
-// attachmentsDir 返回某个会话的附件目录。
-//
 // 路径由 Runtime 的 config.DataDirAttachmentsDir() + sessionID 推导
 // （internal/config/paths.go:29）。Runtime 删除会话时会 RemoveAll
 // 整个目录（internal/daemon/session_cleanup.go:105），因此 App 存在

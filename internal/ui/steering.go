@@ -6,8 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// steeringChips 绘制排队中的运行中消息。
-//
 // 这些消息还没进入主时间线（只有 applied 后才通过 session.user_message 出现），
 // 所以单独显示，让用户知道消息已收到，正在等待当前任务接收。
 // 有控制权时提供撤回入口（agent.steerRemove）。

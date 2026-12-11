@@ -33,7 +33,6 @@ type Store struct {
 	onChange func()
 }
 
-// New 创建 Store 并注册 session.updated 增量处理。
 func New(conn *runtime.Conn) *Store {
 	s := &Store{conn: conn, sessions: make(map[string]protocol.SessionInfo)}
 	return s
@@ -116,7 +115,6 @@ func (s *Store) mergeLocked(info protocol.SessionInfo) {
 	}
 }
 
-// Lookup 返回指定会话的权威 catalog 元数据，即使它未附着。
 func (s *Store) Lookup(id string) (protocol.SessionInfo, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -140,9 +138,7 @@ func (s *Store) Refresh(ctx context.Context) error {
 	return nil
 }
 
-// List 返回 catalog 副本，按最近活动倒序。
-//
-// 不把当前会话置顶：切换会话本身不该改变列表，否则每次点一行，
+// List 不把当前会话置顶：切换会话本身不该改变列表，否则每次点一行，
 // 它跳到顶部、上一行又掉回去，看起来像整张列表在动。
 // updated_at 只在保存消息时更新，attach 不会碰它，所以切换是静止的，
 // 只有真正发了消息才移动，与主流聊天产品一致。
@@ -163,7 +159,6 @@ func (s *Store) List() []protocol.SessionInfo {
 	return out
 }
 
-// Count 返回 catalog 中的会话数量。
 func (s *Store) Count() int {
 	s.mu.RLock()
 	n := len(s.sessions)
@@ -171,7 +166,6 @@ func (s *Store) Count() int {
 	return n
 }
 
-// Current 返回当前附着会话的只读元数据，未附着时返回 nil。
 func (s *Store) Current() *protocol.SessionInfo {
 	s.mu.RLock()
 	current := s.current
@@ -179,7 +173,6 @@ func (s *Store) Current() *protocol.SessionInfo {
 	return current
 }
 
-// CurrentID 返回当前 attach 的会话 ID。
 func (s *Store) CurrentID() string {
 	s.mu.RLock()
 	id := s.currentID
@@ -187,7 +180,6 @@ func (s *Store) CurrentID() string {
 	return id
 }
 
-// Attach 切换到已有会话并把完整快照一次性交给调用方。
 func (s *Store) Attach(ctx context.Context, sessionID string) (*protocol.SessionSnapshot, error) {
 	var snapshot protocol.SessionSnapshot
 	params := protocol.SessionAttachParams{SessionID: sessionID, RequireActive: false}
@@ -323,10 +315,8 @@ func (s *Store) Compact(ctx context.Context) (string, error) {
 	return result.CompactID, nil
 }
 
-// RecentID 返回最近活动的会话 ID，用于启动时恢复上次会话。
-//
-// 优先 last_attached_at，其次 updated_at；跳过 running 的会话，避免抢占
-// 其它客户端正在运行的 run。
+// RecentID 优先 last_attached_at，其次 updated_at；跳过 running 的会话，
+// 避免抢占其它客户端正在运行的 run。
 func (s *Store) RecentID() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -352,9 +342,7 @@ func (s *Store) RecentID() string {
 	return bestID
 }
 
-// DefaultCWD 返回新建会话的默认工作目录。
-//
-// 用户心智模型里没有 cwd 概念：默认放在用户目录，需要时在新建会话时另选。
+// DefaultCWD 放在用户目录：用户心智模型里没有 cwd 概念，需要时在新建会话时另选。
 func DefaultCWD() string {
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		return home

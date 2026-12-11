@@ -10,10 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// StatusScreen 绘制非就绪状态：连接中、未安装、不兼容、失败。
-//
-// 这一层是必需的：Runtime 未安装或 protocol 不兼容时，用户必须看到明确
-// 原因与下一步动作，而不是一个看起来正常却发不出消息的输入框。
+// StatusScreen 是必需的：Runtime 未安装或 protocol 不兼容时，用户必须看到
+// 明确原因与下一步动作，而不是一个看起来正常却发不出消息的输入框。
 type StatusScreen struct {
 	app   *app.App
 	theme Theme
@@ -36,12 +34,10 @@ type StatusScreen struct {
 	runtimeUpdateError error
 }
 
-// NewStatusScreen 创建状态页。
 func NewStatusScreen(a *app.App) *StatusScreen {
 	return &StatusScreen{app: a, theme: LightTheme()}
 }
 
-// View 绘制状态页。
 func (s *StatusScreen) View(c *ui.Context, theme Theme) {
 	status := s.app.Status()
 	failure := s.app.Failure()
@@ -69,12 +65,10 @@ func (s *StatusScreen) View(c *ui.Context, theme Theme) {
 	})
 }
 
-// connecting 绘制连接中状态。
 func (s *StatusScreen) connecting(c *ui.Context, theme Theme) {
 	ui.Text(c, locales.StatusConnecting()).FontSize(bodyFontSize).TextColor(nrgba(theme.TextMuted))
 }
 
-// notInstalled 绘制未安装状态，提供安装入口。
 func (s *StatusScreen) notInstalled(c *ui.Context, theme Theme) {
 	ui.Text(c, locales.StatusRuntimeRequired()).FontSize(17).Bold().TextColor(nrgba(theme.Text))
 	ui.Text(c, locales.StatusRuntimeRequiredBody()).
@@ -102,7 +96,6 @@ func (s *StatusScreen) notInstalled(c *ui.Context, theme Theme) {
 		FontSize(12).TextColor(nrgba(theme.TextMuted)).TextAlign(ui.Center)
 }
 
-// installProgress 绘制下载进度。
 func (s *StatusScreen) installProgress(c *ui.Context, theme Theme, progress app.InstallProgress) {
 	label := installPhaseLabel(progress)
 	ui.Text(c, label).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
@@ -118,7 +111,6 @@ func (s *StatusScreen) installProgress(c *ui.Context, theme Theme, progress app.
 	}
 }
 
-// incompatible 绘制不兼容状态。
 func (s *StatusScreen) incompatible(c *ui.Context, theme Theme, failure *app.Failure) {
 	ui.Text(c, locales.StatusIncompatible()).FontSize(17).Bold().TextColor(nrgba(theme.Text))
 	ui.Text(c, locales.StatusIncompatibleBody()).
@@ -142,7 +134,6 @@ func (s *StatusScreen) incompatible(c *ui.Context, theme Theme, failure *app.Fai
 	})
 }
 
-// failed 绘制连接失败状态。
 func (s *StatusScreen) failed(c *ui.Context, theme Theme, failure *app.Failure) {
 	ui.Text(c, locales.StatusConnectFailed()).FontSize(17).Bold().TextColor(nrgba(theme.Text))
 	if failure != nil && failure.Message != "" {

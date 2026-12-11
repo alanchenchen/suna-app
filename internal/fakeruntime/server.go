@@ -78,7 +78,6 @@ func New(t *testing.T) *Server {
 	return s
 }
 
-// Endpoint 返回可连接的地址。
 func (s *Server) Endpoint() string { return s.listener.Addr().String() }
 
 // Close 关闭服务器与所有连接。
@@ -129,7 +128,6 @@ func (s *Server) signalConnChangeLocked() {
 	s.connChanged = make(chan struct{})
 }
 
-// Messages 返回收到的 sendMessage 文本。
 func (s *Server) Messages() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -457,7 +455,6 @@ func (s *Server) writeNotification(conn net.Conn, method string, params any) {
 	_, _ = conn.Write(append(data, '\n'))
 }
 
-// Calls 返回收到的 method 调用序列，供断言协议流程。
 func (s *Server) Calls() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -486,7 +483,6 @@ func (s *Server) ClearFailures() {
 	s.mu.Unlock()
 }
 
-// SetConfig 设置下一次 config.get 的快照，不向客户端推送。
 func (s *Server) SetConfig(config protocol.ConfigParams) {
 	s.mu.Lock()
 	s.config = config
@@ -507,23 +503,19 @@ func (s *Server) PushConfigDuringNextGet(config protocol.ConfigParams) {
 	s.mu.Unlock()
 }
 
-// SetHistory 设置某个会话的历史消息，attach 时返回。
-//
-// 每条消息用公开协议的 SnapshotMessage 形状（role/content/kind）。
+// SetHistory 接收公开协议的 SnapshotMessage 形状（role/content/kind）。
 func (s *Server) SetHistory(sessionID string, messages []map[string]any) {
 	s.mu.Lock()
 	s.history[sessionID] = messages
 	s.mu.Unlock()
 }
 
-// Sessions 返回当前会话列表。
 func (s *Server) Sessions() []SessionInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]SessionInfo(nil), s.sessions...)
 }
 
-// ConnCount 返回当前连接数。
 func (s *Server) ConnCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

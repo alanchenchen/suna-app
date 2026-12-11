@@ -90,7 +90,6 @@ type App struct {
 	endpointOverride string
 }
 
-// New 创建未连接的 App。
 func New() *App {
 	life, cancel := context.WithCancel(context.Background())
 	return &App{
@@ -128,7 +127,6 @@ func (a *App) notify() {
 	}
 }
 
-// Status 返回当前连接状态。
 func (a *App) Status() Status {
 	a.mu.RLock()
 	status := a.status
@@ -144,7 +142,6 @@ func (a *App) Failure() *Failure {
 	return failure
 }
 
-// Hello 返回握手结果，未连接时为 nil。
 func (a *App) Hello() *protocol.HelloResult {
 	a.mu.RLock()
 	hello := a.hello
@@ -152,21 +149,18 @@ func (a *App) Hello() *protocol.HelloResult {
 	return hello
 }
 
-// Sessions 返回 Session catalog。
 func (a *App) Sessions() *session.Store {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.sessions
 }
 
-// Timeline 返回时间线状态。
 func (a *App) Timeline() *timeline.Timeline {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.timeline
 }
 
-// Control 返回当前连接的 Agent 控制器，未连接时为 nil。
 func (a *App) Control() *timeline.Controller {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -188,9 +182,7 @@ func (a *App) RuntimeManagedDaemonVerified() bool {
 	return a.selection.daemonVerified(a.status, a.conn)
 }
 
-// RuntimeBinary 返回本次连接使用的 Runtime 可执行文件路径，未连接时为空。
-//
-// 只用于展示位置（如设置页打开所在目录），不参与发现或启动决策。
+// RuntimeBinary 只用于展示位置（如设置页打开所在目录），不参与发现或启动决策。
 func (a *App) RuntimeBinary() string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()

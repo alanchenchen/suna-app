@@ -291,7 +291,6 @@ func (u *Updater) blocksNewWork() bool {
 	return s == UpdateDownloading || s == UpdateRestarting
 }
 
-// UpdateBanner 绘制更新提示条。使用一致的快照避免跨状态读取。
 func UpdateBanner(c *ui.Context, theme Theme, u *Updater, onInstall func()) {
 	if u == nil {
 		return
@@ -406,5 +405,4 @@ func formatPercent(locale string, v float64) string {
 	return i18n.FormatNumber(locale, v, i18n.NumberOptions{Percent: true})
 }
 
-// CurrentVersion 返回当前 App 版本，供设置页展示。
 func CurrentVersion() string { return version.Current() }

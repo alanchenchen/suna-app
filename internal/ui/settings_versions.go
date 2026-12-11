@@ -15,8 +15,7 @@ import (
 type SettingsVersionsOptions struct {
 	Updater          *Updater
 	InstallAppUpdate func()
-	// Runtime 返回当前握手对应的可选说明与操作，只在 UI 线程调用。
-	Runtime func(*protocol.HelloResult, locales.Messages) SettingsRuntimeInfo
+	Runtime          func(*protocol.HelloResult, locales.Messages) SettingsRuntimeInfo
 }
 
 // SettingsRuntimeOwnership 描述当前连接的 Runtime 归属，未知时不显示。
@@ -54,7 +53,6 @@ type settingsVersions struct {
 	notesOpen bool
 }
 
-// notes 返回当前版本的更新记录，只读一次。
 func (v *settingsVersions) notes() string {
 	if !v.releaseNotesRead {
 		v.releaseNotes, v.releaseNotesRead = currentReleaseNotes(), true
@@ -82,8 +80,6 @@ func versionGroup(c *ui.Context, theme Theme, title string, rows func()) {
 	})
 }
 
-// versionLine 绘制「标签 —— 值 —— 操作」一行。
-//
 // 标签定宽、值紧跟其后：短标签配长值时不把值推到行尾，
 // 读起来是「版本 0.3.3」而不是两列。操作仍在行尾。
 func versionLine(c *ui.Context, theme Theme, label, value string, trailing func()) {
@@ -111,7 +107,6 @@ func statusDot(c *ui.Context, theme Theme, kind string) {
 	ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(nrgba(ink))
 }
 
-// appVersionGroup 绘制 App 版本、更新状态与更新记录。
 func (s *Settings) appVersionGroup(c *ui.Context, theme Theme, msg locales.Messages) {
 	v := &s.versions
 	u := v.opts.Updater
@@ -206,7 +201,6 @@ func (s *Settings) releaseNotesRow(c *ui.Context, theme Theme, msg locales.Messa
 	})
 }
 
-// runtimeVersionGroup 绘制 Runtime 版本与归属。
 func (s *Settings) runtimeVersionGroup(c *ui.Context, theme Theme, msg locales.Messages) {
 	hello := s.app.Hello()
 	version := msg.SettingsRuntimeNotConnected()
@@ -265,7 +259,6 @@ func (s *Settings) runtimeVersionGroup(c *ui.Context, theme Theme, msg locales.M
 	})
 }
 
-// versionsSection 绘制关于页的版本区。
 func (s *Settings) versionsSection(c *ui.Context, theme Theme) {
 	msg := locales.In(c.Locale())
 	ui.Column(c).FillWidth().Gap(18).Children(func() {
@@ -324,8 +317,6 @@ func (v *settingsVersions) showFeedback(c *ui.Context) {
 	c.AddToast(toast)
 }
 
-// disclosureChevron 绘制展开/收起箭头：收起指向右，展开指向下。
-//
 // 用 SVG 而不是 Painter.Line：Draw 回调里拿到的矩形在紧凑行内可能不足
 // 一个像素，手画线会整条消失。
 func disclosureChevron(c *ui.Context, theme Theme, expanded bool) {

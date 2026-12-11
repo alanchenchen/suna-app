@@ -36,7 +36,6 @@ func (a *App) HandleModelsResult(params protocol.ModelsResultParams) {
 	a.notify()
 }
 
-// ModelsFor 返回某个 provider 最近一次发现到的模型列表。
 func ModelsFor(provider string) (models []string, errMessage string, ok bool) {
 	value, found := modelResults.Load(provider)
 	if !found {

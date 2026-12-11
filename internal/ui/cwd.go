@@ -25,8 +25,6 @@ func pickDirectory(title, defaultPath string) string {
 	return paths[0]
 }
 
-// defaultCWD 返回新建会话的默认工作目录。
-//
 // 用户目录是唯一无假设的选择：不需要用户理解 cwd，也不越界到
 // 其它项目。用户想换时通过文件夹选择器显式指定。
 func defaultCWD() string {

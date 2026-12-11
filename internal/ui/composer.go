@@ -127,13 +127,10 @@ func (c *Composer) finishAction() {
 	}
 }
 
-// NewComposer 创建输入区。
 func NewComposer() *Composer { return &Composer{focus: true} }
 
-// Draft 返回当前草稿。
 func (c *Composer) Draft() string { return c.draft }
 
-// Attachments 返回待发送的图片。
 func (c *Composer) Attachments() []attachment { return c.attachments }
 
 // Clear 清空草稿与附件。
@@ -153,7 +150,6 @@ func (c *Composer) Clear() {
 type decisionView struct {
 	// form 是底部动作行的形态。
 	form decisionForm
-	// draw 绘制决策内容（标题、参数、选项）。
 	draw func()
 	// actions 绘制底部动作行；nil 表示用输入框那一行。
 	actions func()
@@ -185,9 +181,7 @@ const (
 	decisionChoose
 )
 
-// View 绘制输入区。
-//
-// 决策与输入共用一张卡：Guard 时不允许输入，就不画输入框；
+// View 把决策与输入画成一张卡：Guard 时不允许输入，就不画输入框；
 // AskUser 允许自定义时，主输入框就是回答框。
 func (c *Composer) View(ctx *ui.Context, theme Theme, run *timeline.Run, steering []*timeline.Steering, decision *decisionView, onSend func(text string), onSteer func(text string), onCancel func(), padding float32, footer ...func()) {
 	form := decisionNone
@@ -307,7 +301,6 @@ func (c *Composer) cardBorder(theme Theme) color.NRGBA {
 	return theme.Border
 }
 
-// attachmentChips 绘制待发送的图片缩略图与文件名。
 func (c *Composer) attachmentChips(ctx *ui.Context, theme Theme) {
 	if len(c.attachments) == 0 {
 		return
@@ -319,7 +312,6 @@ func (c *Composer) attachmentChips(ctx *ui.Context, theme Theme) {
 	})
 }
 
-// attachmentChip 绘制一张待发送图片的缩略卡片。
 func (c *Composer) attachmentChip(ctx *ui.Context, theme Theme, index int) {
 	image := c.attachments[index]
 	chip := ui.Column(ctx).Gap(4).Padding(6).Radius(8).
@@ -353,8 +345,6 @@ func truncateName(name string, maxRunes int) string {
 	return string(runes[:keep]) + "…" + ext
 }
 
-// input 绘制无边框输入框：卡片本身承担背景与描边。
-//
 // 运行中提交变成 steering（排队到下一安全边界），否则新建一条消息。
 // dragHint 在拖拽悬停时替代输入框：明确只接受图片。
 //
@@ -442,8 +432,6 @@ func (c *Composer) pasteImage(svc ui.Services) bool {
 	return true // 即使是重复图片，也消费粘贴，不额外插入剪贴板中的文本。
 }
 
-// actionButton 绘制发送、补充或停止按钮。
-//
 // 圆形实心按钮：有内容时是品牌色并带投影，空时是极淡的灰。
 // 运行中变成停止，用描边样式，避免与发送混淆。
 func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool, decision *decisionView, onSend func(text string), onSteer func(text string), onCancel func()) {
@@ -593,7 +581,6 @@ func (c *Composer) submitText(text string, run *timeline.Run, onSend func(string
 	}
 }
 
-// statusLine 绘制运行状态，空闲时不占位。
 func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, blocked bool) {
 	if run == nil {
 		return

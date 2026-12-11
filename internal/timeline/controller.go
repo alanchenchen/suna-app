@@ -19,7 +19,6 @@ type Controller struct {
 	resumeTarget atomic.Pointer[Run]
 }
 
-// NewController 创建控制器。
 func NewController(conn *runtime.Conn, tl *Timeline) *Controller {
 	return &Controller{conn: conn, timeline: tl}
 }

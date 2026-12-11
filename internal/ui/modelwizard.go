@@ -78,17 +78,14 @@ type ModelWizard struct {
 	editing            protocol.ConfigModel
 }
 
-// NewModelWizard 创建尚未绑定窗口的向导。
 func NewModelWizard(a *app.App) *ModelWizard {
 	return NewModelWizardWithIntent(a, ModelWizardIntent{})
 }
 
-// NewModelWizardWithIntent 创建从设置页指定入口打开的向导。
 func NewModelWizardWithIntent(a *app.App, intent ModelWizardIntent) *ModelWizard {
 	return &ModelWizard{app: a, theme: LightTheme(), intent: intent}
 }
 
-// Title 返回窗口标题。
 func (w *ModelWizard) Title() string {
 	if w.intent.EditRef != "" {
 		return locales.ModelEdit()
@@ -104,7 +101,6 @@ func (w *ModelWizard) BindWindow(theme Theme, update func(func()), close func())
 	w.theme, w.update, w.close = theme, update, close
 }
 
-// SetTheme 同步窗口当前生效的外观。
 func (w *ModelWizard) SetTheme(theme Theme) { w.theme = theme }
 
 // Close 清理向导状态并取消仍在等待的 RPC。取消不撤销 Runtime 已提交的保存。
@@ -597,7 +593,6 @@ func openModelWizard(a *app.App) {
 	}
 }
 
-// SetOpenModelWizardWithIntent 注入向导窗口的打开逻辑，入口层需把意图传给构造函数。
 func SetOpenModelWizardWithIntent(fn func(*app.App, ModelWizardIntent)) {
 	openModelWizardWithIntent = fn
 }

@@ -53,10 +53,8 @@ type Installer struct {
 	readVersion func(context.Context, string) (string, error)
 }
 
-// NewInstaller 创建安装器。
-//
-// 下载走 netproxy：系统代理与 VPN 必须覆盖 Runtime 下载，否则 App 能更新
-// 而 Runtime 装不上。
+// NewInstaller 的下载走 netproxy：系统代理与 VPN 必须覆盖 Runtime 下载，
+// 否则 App 能更新而 Runtime 装不上。
 func NewInstaller() *Installer {
 	return &Installer{
 		Client:     &http.Client{Timeout: installTimeout, Transport: netproxy.Transport()},
@@ -70,7 +68,6 @@ func (i *Installer) progress(p InstallProgress) {
 	}
 }
 
-// pairedTag 返回本 App 版本验收过的 Runtime 版本。
 func (i *Installer) pairedTag(ctx context.Context) string {
 	if i.PairedTag != nil {
 		return i.PairedTag(ctx, i.AppVersion)

@@ -57,13 +57,11 @@ type Pet struct {
 	blink float32
 }
 
-// NewPet 创建一个宠物，默认空闲态。
 func NewPet(size float32) *Pet {
 	now := time.Now()
 	return &Pet{size: size, startedAt: now, blinkBase: now}
 }
 
-// SetSize 调整身体边长。
 func (p *Pet) SetSize(size float32) { p.size = size }
 
 // SetState 切换表情；状态变化时重置相位，避免动效跳变。
@@ -76,7 +74,6 @@ func (p *Pet) SetState(state PetState) {
 	p.phase, p.blink = 0, 0
 }
 
-// State 返回当前表情。
 func (p *Pet) State() PetState { return p.state }
 
 // Advance 按当前时间推进动画相位，并在庆祝结束后自动回到空闲。
@@ -123,7 +120,6 @@ func (p *Pet) nextFrame(now time.Time) time.Duration {
 	return delay
 }
 
-// nextBlinkFrame 返回下一次眨眼相关重绘的延迟。
 func (p *Pet) nextBlinkFrame(now time.Time) time.Duration {
 	if p.state == PetHappy {
 		// 庆祝期间眼睛已经眯起来，不再眨眼。
@@ -137,8 +133,6 @@ func (p *Pet) nextBlinkFrame(now time.Time) time.Duration {
 	return min(40*time.Millisecond, petBlinkPeriod-elapsed)
 }
 
-// blinkAt 返回当前眨眼程度（0 = 睁眼，1 = 完全闭合）。
-//
 // 眨眼与状态周期解耦：运行中也会眨眼，否则小尺寸下只剩颜色变化，
 // 看起来像一张静止的图。
 func (p *Pet) blinkAt(now time.Time) float32 {
@@ -155,8 +149,6 @@ func (p *Pet) blinkAt(now time.Time) float32 {
 	return (1 - abs(2*t-1)) * 0.85
 }
 
-// bob 返回当前状态的身体位移（DIP）。
-//
 // 位移作用在外层容器上（见 View），否则会被居中布局吃掉。
 func (p *Pet) bob() float32 {
 	// 小尺寸不位移：标题栏里几像素的上下抖动读起来像渲染故障。
@@ -174,8 +166,6 @@ func (p *Pet) bob() float32 {
 	return 0
 }
 
-// happyBob 返回完成庆祝的弹跳位移：三次逐渐减弱的跳跃，最后落回原位。
-//
 // 只跳一次显得敷衍，一直跳像卡住；递减的三次既有情绪又自然收尾。
 func (p *Pet) happyBob() float32 {
 	t := p.phase
@@ -200,12 +190,10 @@ func (p *Pet) eyeOffset(index int) float32 {
 	return float32(sinTau(phase)) * p.size * 0.035
 }
 
-// sinTau 返回 sin(2π·phase)，phase 取 0..1。
 func sinTau(phase float32) float64 {
 	return math.Sin(2 * math.Pi * float64(phase))
 }
 
-// View 绘制宠物。
 func (p *Pet) View(c *ui.Context, theme Theme) {
 	size := p.size
 
@@ -263,8 +251,6 @@ func (p *Pet) View(c *ui.Context, theme Theme) {
 	})
 }
 
-// eyeHeight 返回当前状态下的眼睛高度（DIP）。
-//
 // 26px 标题栏里没有渐变、位移也读不出来，眼睛形状是唯一能表达状态的信号：
 // 运行中轻微“呼吸”地变窄，思考时眯起，完成时压成笑眼。
 func (p *Pet) eyeHeight() float32 {
@@ -286,7 +272,6 @@ func (p *Pet) eyeHeight() float32 {
 	return max(h, 1.5)
 }
 
-// gradient 返回当前状态的身体渐变色（大尺寸使用）。
 func (p *Pet) gradient(theme Theme) (from, to color.NRGBA) {
 	switch p.state {
 	case PetWorking:
@@ -302,13 +287,10 @@ func (p *Pet) gradient(theme Theme) (from, to color.NRGBA) {
 	return theme.Accent, blend(theme.Accent, hex("#A7C1FA"), 0.75)
 }
 
-// solid 返回当前状态的纯色（小尺寸使用）。
-//
 // 所有状态共用品牌色：变色会让同一只宠物看起来像不同的东西，
 // 状态改由眼睛形状与动作表达。
 func (p *Pet) solid(theme Theme) color.NRGBA { return theme.Accent }
 
-// abs 返回绝对值。
 func abs(v float32) float32 {
 	if v < 0 {
 		return -v
