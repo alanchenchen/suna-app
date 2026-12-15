@@ -1,15 +1,24 @@
 package ui
 
 import (
+	"image/color"
 	"strconv"
+	"strings"
 
 	"github.com/alanchenchen/suna-app/internal/timeline"
 	"github.com/alanchenchen/suna-app/locales"
 	"github.com/egoist/mygo/ui"
 )
 
-const processSubtaskMaxHeight = 208
+const (
+	processSubtaskMaxHeight = 360
+	processSubtaskTaskMax   = 160
+)
 
+// subtaskRow 画一次子任务。
+//
+// 主行不展开也说明三件事：在做什么（task 首行）、做了几步、当前什么状态。
+// 完整任务、模型、可用工具与步骤都在展开里。
 func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 	locale := c.Locale()
 	msg := locales.In(locale)
@@ -17,34 +26,37 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 	heading := processHeading{title: section}
 	status := timeline.ToolUnknown
 	var capabilities []string
-	var task, model string
+	var task, taskFull, model string
 	if parent := row.subtaskRoot; parent != nil {
 		status = parent.ToolStatus
-		heading.state = processStatus(msg, status)
 		heading.elapsed = toolElapsed(c, msg, parent)
-		// 实时 params 和未压缩的 attach arguments 都进入 ToolParams。压缩摘要没有这些字段；
-		// 不从 intent、结果、会话模型或子工具补造任务元数据。
-		task = subtaskDescription(parent.ToolParams["task"])
+		taskFull = subtaskTaskText(parent.ToolParams["task"])
+		task = subtaskSummary(taskFull)
 		model = subtaskModelRef(parent.ToolParams["model"])
 		capabilities = subtaskCapabilities(parent.ToolParams["tools"])
 	} else {
-		// 只看到子工具时，子工具状态不能代替父任务的状态。
-		heading.state = msg.ToolStatusUnknown()
+		// 父行缺失（attach 到运行中的子任务）：只按子行能证明的事归并，
+		// 不推断「完成」——两个工具调用之间本来就可能看不到父行。
+		status = subtaskStatusFromChildren(row.children)
 	}
+	heading.state = subtaskState(locale, msg, status)
+	heading.stateQuiet = status == timeline.ToolDone
+	// 步数始终给：它比状态更能说明里面还有多少东西可看。
+	heading.title = subtaskTitle(locale, msg, task, len(row.children))
 
 	var details func()
-	if task != "" || model != "" || len(capabilities) > 0 || len(row.children) > 0 {
+	if taskFull != "" || model != "" || len(capabilities) > 0 || len(row.children) > 0 {
 		details = func() {
 			ui.Scroll(c).FillWidth().MaxHeight(processSubtaskMaxHeight).Scrollbars(true).Focusable().Label(section).Children(func() {
-				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					if task != "" {
-						subtaskField(c, theme, "task", msg.ProcessSubtaskTask(), task)
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					if taskFull != "" {
+						subtaskField(c, theme, "task", msg.ProcessSubtaskTask(), taskFull, false)
 					}
 					if model != "" {
-						subtaskField(c, theme, "model", msg.ProcessSubtaskModel(), model)
+						subtaskField(c, theme, "model", msg.ProcessSubtaskModel(), model, true)
 					}
 					if len(capabilities) > 0 {
-						subtaskCapabilityList(c, theme, capabilities)
+						subtaskCapabilityLine(c, theme, capabilities)
 					}
 					if len(row.children) > 0 {
 						ui.Column(c).Key("children").FillWidth().Gap(4).Children(func() {
@@ -60,23 +72,82 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 	v.processRow(c, theme, row.Tools[0].ID, processSubtask, heading, statusColor(theme, status), details)
 }
 
+// subtaskTitle 组合「子任务 · 状态占位 · 步数 · 任务摘要」。
+//
+// 状态由 heading.state 单独排版，这里只放名称、步数与摘要。
+func subtaskTitle(locale string, msg locales.Messages, task string, steps int) string {
+	title := msg.ProcessSubtask()
+	if steps > 0 {
+		title += " · " + msg.ProcessSubtaskSteps(strconv.Itoa(steps))
+	}
+	if task != "" {
+		title += " · " + task
+	}
+	_ = locale
+	return title
+}
+
+// subtaskState 给出要显示的状态词。
+//
+// 只在父行缺失且子行无法证明任何方向时显示「未知」；
+// 那时至少还有步数，不会让整行空着。
+func subtaskState(locale string, msg locales.Messages, status timeline.ToolStatus) string {
+	_ = locale
+	return processStatus(msg, status)
+}
+
+// subtaskStatusFromChildren 从子工具归并状态。
+//
+// 只断言方向明确的两件事：有在跑就是还在跑，有失败就给计数。
+// 全部完成时不推断「完成」：子任务可能正处于两次调用之间。
+func subtaskStatusFromChildren(children []*timeline.Entry) timeline.ToolStatus {
+	failed := false
+	for _, child := range children {
+		switch child.ToolStatus {
+		case timeline.ToolRunning, timeline.ToolGuard:
+			return timeline.ToolRunning
+		case timeline.ToolFailed, timeline.ToolRejected, timeline.ToolCancelled:
+			failed = true
+		}
+	}
+	if failed {
+		return timeline.ToolFailed
+	}
+	return timeline.ToolUnknown
+}
+
 func subtaskChildRow(c *ui.Context, theme Theme, child *timeline.Entry) {
-	// 子工具保持平铺，只展示操作、安全目标及状态，不展开参数、反馈或结果。
-	// 与顶层行不同，这里保留操作名：子行是批量列表，每行都靠操作名区分。
+	// 子工具保持平铺：子行是批量列表，每行都靠操作名区分。
+	// 不在这里过滤内容：目标名照实显示，遮掉会让人看不出这一步动了什么。
 	title := toolOperation(c.Locale(), child)
-	if detail := toolDetailLabel(child); detail != "" && !opaqueProcessText(detail) && !sensitiveSubtaskText(detail) {
+	if detail := toolDetailLabel(child); detail != "" {
 		title += " · " + detail
 	}
-	heading := processHeading{title: title, state: processStatus(locales.In(c.Locale()), child.ToolStatus)}
+	msg := locales.In(c.Locale())
+	heading := processHeading{title: title, state: processStatus(msg, child.ToolStatus)}
+	heading.stateQuiet = child.ToolStatus == timeline.ToolDone
 	ui.Column(c).Key(child.ID).FillWidth().Children(func() {
 		processHeadingRow(c, theme, toolCategory(child.Tool), heading, statusColor(theme, child.ToolStatus), false, nil)
 	})
 }
 
-func subtaskField(c *ui.Context, theme Theme, key, label, value string) {
-	ui.Column(c).Key(key).FillWidth().Gap(2).Children(func() {
-		processDetailText(c, theme, label)
-		ui.Text(c, value).Selectable().FillWidth().FontSize(metaFontSize).TextColor(nrgba(theme.Text))
+// subtaskField 画展开面板里的一个字段。
+//
+// 三个字段用同一套层级：字段名比内容小一号、更淡，内容才是主体。
+// mono 给模型 ref 这类标识符，等宽比比例字体好读。
+func subtaskField(c *ui.Context, theme Theme, key, label, value string, mono bool) {
+	subtaskFieldColor(c, theme, key, label, value, mono, theme.Text)
+}
+
+// subtaskFieldColor 让调用方指定值的颜色，用于把静态配置降一级。
+func subtaskFieldColor(c *ui.Context, theme Theme, key, label, value string, mono bool, ink color.NRGBA) {
+	ui.Column(c).Key(key).FillWidth().Children(func() {
+		ui.Text(c, label).FillWidth().SingleLine().FontSize(11).TextColor(nrgba(theme.TextFaint))
+		el := ui.Text(c, value).Selectable().FillWidth().FontSize(metaFontSize).
+			TextColor(nrgba(ink)).Padding(3, 0, 0, 0)
+		if mono {
+			el.Font("monospace")
+		}
 	})
 }
 
@@ -109,24 +180,19 @@ func subtaskCapabilities(value any) []string {
 	return capabilities
 }
 
-func subtaskCapabilityList(c *ui.Context, theme Theme, capabilities []string) {
+// subtaskCapabilityLine 把可用工具平铺成一行。
+//
+// 不做第二层折叠：工具名很短，多到换行也比多点一次好。
+func subtaskCapabilityLine(c *ui.Context, theme Theme, capabilities []string) {
 	locale := c.Locale()
-	label := locales.In(locale).ProcessSubtaskRequestedTools(strconv.Itoa(len(capabilities)))
-	root := ui.Column(c).Key("capabilities").FillWidth().Gap(3)
-	open := ui.Local(root, "open", func() bool { return false })
-	root.Children(func() {
-		trigger := processHeadingRow(c, theme, processOther, processHeading{title: label}, theme.TextMuted, *open, func() { *open = !*open })
-		if *open {
-			list := ui.Column(c).Role(ui.RoleList).Label(label).FillWidth().Padding(0, 0, 4, processIndent).Gap(3)
-			list.Children(func() {
-				for _, name := range capabilities {
-					capability := subtaskCapabilityName(locale, name)
-					ui.Text(c, capability).Role(ui.RoleListItem).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
-				}
-			})
-			trigger.Controls(list)
-		}
-	})
+	names := make([]string, 0, len(capabilities))
+	for _, name := range capabilities {
+		names = append(names, subtaskCapabilityName(locale, name))
+	}
+	// 字段名不带数量：下面列的名字自己说明有几个，重复一遍反而像状态。
+	label := locales.In(locale).ProcessSubtaskAvailableTools()
+	// 比模型淡一级：可用工具是静态配置，步骤才是这一轮的实际过程。
+	subtaskFieldColor(c, theme, "capabilities", label, strings.Join(names, " · "), false, theme.TextMuted)
 }
 
 func subtaskCapabilityName(locale, name string) string {

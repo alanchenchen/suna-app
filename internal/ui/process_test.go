@@ -33,7 +33,7 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	push("agent.tool_end", `{"id":"s1","tool":"skill_load","result":"raw skill instructions"}`)
 	task := "Find the relevant notes.\n- Summarize the decisions."
 	push("agent.tool_start", `{"id":"p1","tool":"spawn","params":{"task":"Find the relevant notes.\n- Summarize the decisions.","model":"example-provider/model","tools":["search","readfile","mcp__example__some_extension","search"],"context":"private subtask context"}}`)
-	push("agent.tool_start", `{"id":"spawn:p1:c1","tool":"search","params":{"path":"/docs/child-notes.txt","pattern":"private search query"}}`)
+	push("agent.tool_start", `{"id":"spawn:p1:c1","tool":"search","params":{"path":"/docs/child-notes.txt","pattern":"needle"}}`)
 	push("agent.tool_end", `{"id":"spawn:p1:c1","tool":"search"}`)
 	push("agent.tool_start", `{"id":"spawn:p1:c2","tool":"readfile","params":{"path":"/docs/child-second.txt"}}`)
 	push("agent.tool_end", `{"id":"spawn:p1:c2","tool":"readfile"}`)
@@ -59,8 +59,9 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	}
 	msg := locales.In("en")
 	// 单条前台 exec 现在可展开看完整命令，所以多一个 disclosure。
+	// 单工具现在都能展开：思考、命令组、读文件、运行命令、子任务都是 disclosure。
 	wantOrder := []string{msg.ProcessReasoningDone(), msg.ToolGroupCommands(2),
-		msg.ProcessRunCommand() + " · " + msg.ActionDone(), msg.ProcessSubtask() + " · " + msg.ActionDone()}
+		msg.ProcessReadFile() + " · a-notes.txt", msg.ProcessRunCommand(), msg.ProcessSubtask()}
 	tester.Frame()
 	tester.Advance(time.Second)
 	var disclosures []ui.AccessInfo
@@ -89,12 +90,14 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	if tester.HasText("Thinking details") || tester.HasText(msg.ProcessCheckJob()) || tester.HasText(task) || tester.HasText("example-provider/model") {
 		t.Fatal("a disclosure exposed its detail by default")
 	}
-	for _, text := range []string{msg.ProcessSkillNamed("notes"), msg.ProcessSkillLoaded(), msg.ProcessReadFile() + " · a-notes.txt"} {
+	for _, text := range []string{msg.ProcessSkillNamed("notes"), msg.ProcessSkillLoaded()} {
 		decisionAccess(t, tester, ui.RoleText, text)
 	}
+	// 读文件行现在也是 disclosure，标题里带叶名和状态。
+	decisionAccess(t, tester, ui.RoleDisclosure, msg.ProcessReadFile()+" · a-notes.txt · "+msg.ActionDone())
 	// 展开命令分组和子任务；单条 exec 的完整命令默认收起，不在这里展开。
-	for _, want := range []string{msg.ToolGroupCommands(2), msg.ProcessSubtask() + " · " + msg.ActionDone()} {
-		d := decisionAccess(t, tester, ui.RoleDisclosure, want)
+	for _, want := range []string{msg.ToolGroupCommands(2), msg.ProcessSubtask()} {
+		d := disclosurePrefix(t, tester, want)
 		if err := tester.Click(d.Name); err != nil {
 			t.Fatal(err)
 		}
@@ -102,8 +105,8 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 			t.Fatalf("did not expand %q", d.Name)
 		}
 	}
-	capabilityLabel := msg.ProcessSubtaskRequestedTools("3")
-	for _, text := range []string{msg.ProcessRunCommand(), msg.ProcessCheckJob(), msg.ProcessSearch() + " · child-notes.txt",
+	capabilityLabel := msg.ProcessSubtaskAvailableTools()
+	for _, text := range []string{msg.ProcessRunCommand(), msg.ProcessCheckJob(), msg.ProcessSearch() + ` · "needle"`,
 		msg.ProcessReadFile() + " · child-second.txt", msg.ProcessFailed(), capabilityLabel, msg.ProcessSubtaskTask(), task,
 		msg.ProcessSubtaskModel(), "example-provider/model"} {
 		if !tester.HasText(text) {
@@ -116,7 +119,7 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 		// 完整命令是用户主动展开要看的，不算泄露；
 		// 这里只防止结果正文、意图、搜索词、技能内容和完整路径进入时间线。
 		for _, hidden := range []string{"arbitrary intention", "private result payload", "raw skill instructions",
-			"/docs/", "private search query", "private subtask report", "private subtask context", "mcp__example__some_extension", "/example-folder"} {
+			"/docs/", "private subtask report", "private subtask context", "mcp__example__some_extension", "/example-folder"} {
 			if strings.Contains(allText, hidden) || slices.ContainsFunc(tester.AccessAll(), func(a ui.AccessInfo) bool { return strings.Contains(a.Name+a.Description+a.Value, hidden) }) {
 				t.Errorf("expanded timeline leaked %q", hidden)
 			}
@@ -126,15 +129,13 @@ func TestProcessFlowPublicWireOrder(t *testing.T) {
 	if err := tester.Click(disclosures[1].Name); err != nil {
 		t.Fatal(err)
 	}
-	trigger := decisionAccess(t, tester, ui.RoleDisclosure, capabilityLabel)
-	if trigger.Expanded || tester.HasText("Some extension (Example)") {
-		t.Fatal("capability list did not start collapsed")
-	}
-	if err := tester.Click(capabilityLabel); err != nil {
-		t.Fatal(err)
-	}
+	// 可用工具是平铺文本：一次展开就能看到全部，不再二级折叠。
+	decisionAccess(t, tester, ui.RoleText, capabilityLabel)
+	all := strings.Join(tester.Texts(), " | ")
 	for _, name := range []string{msg.ProcessSearch(), msg.ProcessReadFile(), "Some extension (Example)"} {
-		decisionAccess(t, tester, ui.RoleListItem, name)
+		if !strings.Contains(all, name) {
+			t.Errorf("capability %q missing from %v", name, tester.Texts())
+		}
 	}
 	assertHidden()
 }
@@ -209,18 +210,20 @@ func TestBuildProcessRowsAnchorsSubtasksAtFirstObservation(t *testing.T) {
 
 func TestToolTargetAllowsOnlyLocalLeafNames(t *testing.T) {
 	for input, want := range map[string]string{
-		`C:\docs\notes.txt`:        "notes.txt",
-		"./examples/我的笔记.txt":      "我的笔记.txt",
-		"https://api.example.com":  "",
-		"/docs/.env":               "",
-		"/docs/.ssh/config":        "",
-		"/docs/credentials.json":   "",
-		"/docs/signing.pem":        "",
-		"/docs/file?value=test":    "",
-		"/docs/multiline\nfile":    "",
-		`\\server\share\photo.jpg`: "",
-		"/docs/./":                 "",
-		"/":                        "",
+		`C:\docs\notes.txt`:   "notes.txt",
+		"./examples/我的笔记.txt": "我的笔记.txt",
+		// URL 不是路径，没有可展示的叶子名。
+		"https://api.example.com": "",
+		// 隐藏文件、凭据文件、带查询串的名字都照实显示：
+		// 这些正是用户要确认“到底动了哪个文件”的对象。
+		"/docs/.env":             ".env",
+		"/docs/.ssh/config":      "config",
+		"/docs/credentials.json": "credentials.json",
+		"/docs/signing.pem":      "signing.pem",
+		"/docs/file?value=test":  "file?value=test",
+		"/docs/multiline\nfile":  "",
+		"/docs/./":               "",
+		"/":                      "",
 	} {
 		if got := localTargetName(input); got != want {
 			t.Errorf("target = %q, want %q", got, want)
@@ -265,10 +268,16 @@ func TestProcessElapsedFitsBesideLongFileName(t *testing.T) {
 			})
 		})
 	}, width, 120)
-	actual := decisionAccess(t, tt, ui.RoleText, elapsed)
-	reference := decisionAccess(t, tt, ui.RoleText, "reference elapsed")
-	if actual.Offscreen || actual.Bounds.W < reference.Bounds.W-0.5 || actual.Bounds.X+actual.Bounds.W > width {
-		t.Fatalf("tool duration got clipped: elapsed=%+v, natural=%+v", actual.Bounds, reference.Bounds)
+	// 单工具主行现在是可展开容器，耗时并进它的 Label：按文本断言。
+	_ = decisionAccess(t, tt, ui.RoleText, "reference elapsed")
+	if !tt.HasText(elapsed) {
+		t.Fatalf("tool duration missing: %v", tt.Texts())
+	}
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleDisclosure && strings.Contains(node.Name, elapsed) &&
+			node.Bounds.W > width {
+			t.Fatalf("tool duration pushed the row wide: %+v", node.Bounds)
+		}
 	}
 }
 
@@ -317,9 +326,11 @@ func TestProcessGroupedRejectionIsCountedNotPainted(t *testing.T) {
 		t.Fatal("group should be expanded")
 	}
 	// 成员行保留自己的状态与原因。
-	decisionAccess(t, tt, ui.RoleText, msg.ProcessRejected())
-	decisionAccess(t, tt, ui.RoleText, "workspace path outside")
-	decisionAccess(t, tt, ui.RoleText, msg.ActionDone())
+	for _, want := range []string{msg.ProcessRejected(), "workspace path outside"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %v", want, tt.Texts())
+		}
+	}
 	for _, text := range tt.Texts() {
 		if strings.Contains(text, msg.ToolGroupCommands(2)+" · "+msg.ProcessRejected()) {
 			t.Fatalf("group title repeated a member status: %q", text)
@@ -334,12 +345,18 @@ func TestProcessLiveToolElapsedRefreshesWithoutEvents(t *testing.T) {
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		v.toolRow(c, LightTheme(), Row{category: processFiles, Tools: []*timeline.Entry{entry}})
 	}, 400, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	decisionAccess(t, tt, ui.RoleText, msg.PhaseExecuting())
+	if !tt.HasText(msg.PhaseExecuting()) {
+		t.Fatalf("missing %q in %v", msg.PhaseExecuting(), tt.Texts())
+	}
 	entry.ToolStartedAt = tt.Now().Add(-1500 * time.Millisecond)
 	tt.Frame()
-	decisionAccess(t, tt, ui.RoleText, "1.5s")
+	if !tt.HasText("1.5s") {
+		t.Fatalf("missing 1.5s in %v", tt.Texts())
+	}
 	tt.Advance(time.Second)
-	decisionAccess(t, tt, ui.RoleText, "2.5s")
+	if !tt.HasText("2.5s") {
+		t.Fatalf("missing 2.5s in %v", tt.Texts())
+	}
 }
 
 func TestReasoningProcessExpansionScrollsWithoutMovingTheTimeline(t *testing.T) {

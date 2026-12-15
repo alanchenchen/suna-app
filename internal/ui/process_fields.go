@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"net/url"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -157,24 +158,33 @@ func filesystemAction(tool *timeline.Entry) string {
 	return action
 }
 
-// 常规历史不是审批界面：只展示明确允许的目标，不回显参数、命令参数、查询、URL 或结果。
+// 常规历史只展示明确的目标，不回显命令参数或结果。
 func toolTarget(tool *timeline.Entry) string {
 	p := tool.ToolParams
 	path, _ := p["path"].(string)
 	switch tool.Tool {
-	case "readfile", "listdir", "writefile", "editfile", "search":
+	case "readfile", "listdir", "writefile", "editfile":
+		return localTargetName(path)
+	case "search":
+		// 搜索的关键是搜了什么：只给路径时每一行都一样。
+		if label := searchPatternLabel(tool); label != "" {
+			return label
+		}
 		return localTargetName(path)
 	case "read_image":
 		source, _ := p["source"].(string)
-		return localTargetName(source)
+		return imageSourceLabel(source)
 	case "filesystem":
 		source := localTargetName(path)
 		if action := filesystemAction(tool); action == "move" || action == "copy" {
 			dest, _ := p["destination"].(string)
 			target := localTargetName(dest)
 			switch {
-			case source != "" && target != "":
+			case source != "" && target != "" && source != target:
 				return source + " → " + target
+			case source != "" && target != "":
+				// 同名时写目标目录，否则 a → a 什么也没说。
+				return source + " → " + localTargetName(parentDir(dest)) + "/"
 			case target != "":
 				return "… → " + target
 			case source != "":
@@ -186,23 +196,60 @@ func toolTarget(tool *timeline.Entry) string {
 	return ""
 }
 
-func localTargetName(p string) string {
-	// 只保留本地路径的叶名；排除 URL、UNC、隐藏文件及常见凭据路径。
-	p = strings.ReplaceAll(p, "\\", "/")
-	if len(p) >= 3 && p[1:3] == ":/" && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) {
-		p = p[2:]
+// searchPatternLabel 返回搜索词，优先单模式，其次备选词。
+func searchPatternLabel(tool *timeline.Entry) string {
+	if pattern, _ := tool.ToolParams["pattern"].(string); strings.TrimSpace(pattern) != "" {
+		return "\"" + strings.TrimSpace(pattern) + "\""
 	}
-	if strings.ContainsAny(p, ":@?#%=<>") || strings.HasPrefix(p, "//") || strings.ContainsFunc(p, unicode.IsControl) {
+	if terms, ok := tool.ToolParams["terms"].([]any); ok {
+		for _, term := range terms {
+			if text, _ := term.(string); strings.TrimSpace(text) != "" {
+				return "\"" + strings.TrimSpace(text) + "\""
+			}
+		}
+	}
+	return ""
+}
+
+// imageSourceLabel 把图片来源缩成一行：本地取叶子名，URL 取主机名。
+//
+// attachment: 是会话附件目录里的名字，不是路径，没有可展示的位置。
+func imageSourceLabel(source string) string {
+	source = strings.TrimSpace(source)
+	if strings.HasPrefix(source, "attachment:") {
+		return ""
+	}
+	if u, err := url.Parse(source); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return localTargetName(source)
+}
+
+// parentDir 去掉最后一段，只用于展示。
+func parentDir(p string) string {
+	p = strings.ReplaceAll(p, "\\", "/")
+	p = strings.TrimRight(p, "/")
+	if i := strings.LastIndexByte(p, '/'); i > 0 {
+		return p[:i]
+	}
+	return ""
+}
+
+// localTargetName 只保留路径的最后一段。
+//
+// 不在这里做敏感名或隐藏目录判断：这些路径都是模型实际操作的，
+// 遮掉只会让用户看不清发生了什么。只排除无法当路径展示的输入。
+func localTargetName(p string) string {
+	p = strings.ReplaceAll(p, "\\", "/")
+	if strings.Contains(p, "://") {
+		return ""
+	}
+	if strings.ContainsFunc(p, unicode.IsControl) {
 		return ""
 	}
 	p = strings.TrimRight(p, "/")
-	for part := range strings.SplitSeq(p, "/") {
-		if part != "." && part != ".." && (strings.HasPrefix(part, ".") || sensitiveProcessName(part)) {
-			return ""
-		}
-	}
 	name := p[strings.LastIndexByte(p, '/')+1:]
-	if name == "." || name == ".." || !safeProcessName(name, true) {
+	if name == "" || name == "." || name == ".." {
 		return ""
 	}
 	return name

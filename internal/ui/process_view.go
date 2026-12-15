@@ -23,6 +23,11 @@ type processHeading struct {
 	state   string
 	elapsed string
 	delta   []string
+	// stateQuiet 表示状态只进无障碍标签，不画在行上。
+	// 成功的行不写“完成”：一轮里绝大多数都成功，逐行写明只会淹没异常。
+	stateQuiet bool
+	// elapsedLive 表示耗时即使收起也要显示：只有正在执行或等待时才值得占主行。
+	elapsedLive bool
 	// mono 用等宽字体渲染标题：分组内的命令用原文做标题，
 	// 等宽才能看出命令结构，也和下面的完整命令块一致。
 	mono bool
@@ -76,7 +81,6 @@ func (v *TimelineView) processRow(c *ui.Context, theme Theme, id string, categor
 		}
 	})
 }
-
 func processHeadingRow(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func()) ui.Element {
 	return processHeadingRowWithIcon(c, theme, category, heading, ink, expanded, toggle, leadIcon)
 }
@@ -92,6 +96,8 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 			row.Background(nrgba(theme.Surface))
 		}
 	}
+	// 收起时完成的耗时并进展开面板，见 processRow；这里只在执行中或已展开时画。
+	showElapsed := heading.elapsed != "" && (heading.elapsedLive || expanded)
 	row.AlignSelf(ui.Start).MaxWidthPercent(100).Justify(ui.Start).AlignItems(ui.Center).Gap(7).Padding(2, 4, 2, 0).Children(func() {
 		processLeadMark(c, category, ink, lead)
 		processHeadingText(c, heading.title, metaFontSize, theme.TextMuted, heading.mono).Shrink(3)
@@ -104,11 +110,11 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 			processHeadingText(c, tag, hintFontSize, mix(theme.Text, tint, 0.7), false).MaxWidthPercent(22).
 				Padding(0, 3).Radius(3).Background(nrgba(mix(theme.Surface, tint, 0.12)))
 		}
-		if heading.state != "" {
+		if heading.state != "" && !heading.stateQuiet {
 			// 状态是语义信息，不能被标题的省略号吃掉：不参与收缩。
 			ui.Text(c, heading.state).SingleLine().Shrink(0).FontSize(hintFontSize).TextColor(nrgba(ink))
 		}
-		if heading.elapsed != "" {
+		if showElapsed {
 			// 耗时独立排版，不与状态共用省略号；窄窗优先收缩较长的操作名称。
 			ui.Text(c, heading.elapsed).SingleLine().Shrink(0).FontSize(hintFontSize).TextColor(nrgba(ink))
 		}
@@ -219,8 +225,10 @@ func (v *TimelineView) toolRow(c *ui.Context, theme Theme, row Row) {
 			answer := first.AskAnswer
 			details = func() { showAskAnswer(c, theme, answer) }
 		default:
-			if feedback := toolFeedbackLines(msg, first); len(feedback) > 0 {
-				details = func() { showToolFeedback(c, theme, feedback) }
+			// 其余工具都能展开：主行只放能区分这一行的信息，
+			// 具体路径、范围、标志都在展开里。
+			if fields := toolDetailFields(msg, first); len(fields) > 0 {
+				details = func() { showToolFields(c, theme, fields) }
 			}
 		}
 		v.processRow(c, theme, first.ID, category, heading, statusColor(theme, status), details)
@@ -238,31 +246,35 @@ func (v *TimelineView) toolRow(c *ui.Context, theme Theme, row Row) {
 		ink = statusColor(theme, status)
 	}
 	v.processRow(c, theme, first.ID, category, heading, ink, func() {
+		// 分组里每个工具一行：叶名 + 关键参数 + 状态色。
+		// 展开不是详情页，扫读能看出“哪几个、成没成”就够了。
 		for _, tool := range tools {
-			toolDetail(c, theme, tool)
+			compactToolLine(c, theme, msg, tool)
 		}
 	})
 }
 
 // groupHeading 只描述这组是什么、有没有需要处理的事，不替成员表态。
 //
-// 一条被拒不代表整组都失败，所以异常单独计数；全成功时只给构成，和折叠前的观感一致。
+// 异常单独计数：一条被拒不代表整组都失败，全部成功时只给构成。
+// 已停止与未知也算异常：不计数会让这一组看起来全部正常。
 func groupHeading(locale string, msg locales.Messages, category processCategory, tools []*timeline.Entry) string {
 	title := groupCount(locale, msg, category, len(tools))
-	var rejected, failed int
+	counts := map[timeline.ToolStatus]int{}
 	for _, tool := range tools {
-		switch tool.ToolStatus {
-		case timeline.ToolRejected:
-			rejected++
-		case timeline.ToolFailed:
-			failed++
-		}
+		counts[tool.ToolStatus]++
 	}
-	if rejected > 0 {
-		title += " · " + msg.ToolGroupRejected(rejected)
+	if n := counts[timeline.ToolRejected]; n > 0 {
+		title += " · " + msg.ToolGroupRejected(n)
 	}
-	if failed > 0 {
-		title += " · " + msg.ToolGroupFailed(failed)
+	if n := counts[timeline.ToolFailed]; n > 0 {
+		title += " · " + msg.ToolGroupFailed(n)
+	}
+	if n := counts[timeline.ToolCancelled]; n > 0 {
+		title += " · " + msg.ToolGroupCancelled(n)
+	}
+	if n := counts[timeline.ToolUnknown]; n > 0 {
+		title += " · " + msg.ToolGroupUnknown(n)
 	}
 	return title
 }
@@ -325,7 +337,14 @@ func toolHeading(c *ui.Context, tool *timeline.Entry) processHeading {
 	for _, badge := range toolResultBadges(msg, tool) {
 		title += " · " + badge
 	}
-	return processHeading{title: title, state: processStatus(msg, tool.ToolStatus), elapsed: toolElapsed(c, msg, tool), delta: fileDeltaTags(tool)}
+	h := processHeading{title: title, state: processStatus(msg, tool.ToolStatus),
+		elapsed: toolElapsed(c, msg, tool), delta: fileDeltaTags(tool)}
+	// 成功静默：一轮里绝大多数行都是完成，逐行写会把异常淹没。
+	// 异常（失败、拒绝、等待、执行中、未知）仍带文字。
+	h.stateQuiet = tool.ToolStatus == timeline.ToolDone
+	// 收起时完成的耗时进展开；展开后它出现在同一标题行右侧（showElapsed）。
+	h.elapsedLive = tool.ToolStatus == timeline.ToolRunning || tool.ToolStatus == timeline.ToolGuard
+	return h
 }
 
 // toolTitle 组合操作名与它的说明。
@@ -380,38 +399,6 @@ func toolResultBadges(msg locales.Messages, tool *timeline.Entry) []string {
 	return badges
 }
 
-func toolDetail(c *ui.Context, theme Theme, tool *timeline.Entry) {
-	msg := locales.In(c.Locale())
-	// 分组内的命令用原文做标题：每行都叫「运行命令」时分不清哪条是哪条。
-	// 完整命令已在标题里，不再重复一块。
-	if command := singleToolCommand(tool); command != "" {
-		ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
-			heading := toolHeading(c, tool)
-			heading.title, heading.mono = command, true
-			processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), heading, statusColor(theme, tool.ToolStatus), false, nil, leadBar)
-			if reason := tool.GuardReason; reason != "" {
-				processDetailText(c, theme, reason)
-			}
-		})
-		return
-	}
-	ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
-		// 分组标题已经表明了类别，子行不重复图标，改用状态竖线。
-		processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), toolHeading(c, tool), statusColor(theme, tool.ToolStatus), false, nil, leadBar)
-		// 拒绝原因跟在出事的那一行后面，而不是让整组替它表态。
-		if reason := tool.GuardReason; reason != "" {
-			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
-				processDetailText(c, theme, reason)
-			})
-		}
-		if feedback := toolFeedbackLines(msg, tool); len(feedback) > 0 {
-			ui.Column(c).FillWidth().Padding(0, 0, 2, processIndent).Gap(2).Children(func() {
-				showToolFeedback(c, theme, feedback)
-			})
-		}
-	})
-}
-
 func fileDeltaTags(tool *timeline.Entry) []string {
 	var tags []string
 	if tool.Tool != "editfile" && tool.Tool != "writefile" {
@@ -426,28 +413,6 @@ func fileDeltaTags(tool *timeline.Entry) []string {
 		tags = append(tags, "−"+strconv.FormatInt(*n, 10))
 	}
 	return tags
-}
-
-// toolFeedbackLines 只返回主行放不下的补充信息。
-//
-// 搜索匹配数与 HTTP 状态已经在主行，这里不再重复；
-// 「已截断」对用户没有行动价值，也不再展示。
-func toolFeedbackLines(msg locales.Messages, tool *timeline.Entry) []string {
-	feedback := tool.ToolFeedback
-	var lines []string
-	if feedback.JobID != "" {
-		lines = append(lines, msg.ProcessJobID(feedback.JobID))
-	}
-	if feedback.Entries != nil {
-		lines = append(lines, msg.ProcessFilesystemEntries(strconv.FormatInt(*feedback.Entries, 10)))
-	}
-	return lines
-}
-
-func showToolFeedback(c *ui.Context, theme Theme, lines []string) {
-	for _, line := range lines {
-		processDetailText(c, theme, line)
-	}
 }
 
 // 只对前台 exec 有意义：后台与轮询的主行已经说清了动作，

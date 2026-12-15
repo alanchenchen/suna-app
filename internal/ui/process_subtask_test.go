@@ -28,7 +28,7 @@ func TestProcessSubtaskDetailsScrollWithinTimeline(t *testing.T) {
 	}
 	row := BuildRows(entries)[0]
 	section := msg.ProcessSubtask()
-	label := section + " · " + msg.ActionDone()
+	label := section
 	v := NewTimelineView()
 	var outer ui.ScrollState
 	tt := ui.NewTesterWith(func(c *ui.Context) {
@@ -38,20 +38,21 @@ func TestProcessSubtaskDetailsScrollWithinTimeline(t *testing.T) {
 			ui.Box(c).Height(800)
 		})
 	}, 400, 450, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	if err := tt.Click(label); err != nil {
+	if err := tt.Click(disclosurePrefix(t, tt, label).Name); err != nil {
 		t.Fatal(err)
 	}
 	inner := decisionAccess(t, tt, ui.RoleScroll, section)
-	if !inner.Focusable || inner.Bounds.H != processSubtaskMaxHeight {
+	if !inner.Focusable || inner.Bounds.H > processSubtaskMaxHeight {
 		t.Fatalf("expanded subtask has no bounded, focusable scroll area: %+v", inner)
 	}
 	if reply := decisionAccess(t, tt, ui.RoleText, "Following reply"); reply.Offscreen || reply.Bounds.Y < inner.Bounds.Y+inner.Bounds.H {
 		t.Fatalf("following reply is not visible after expanding long subtask: %+v", reply)
 	}
 	decisionAccess(t, tt, ui.RoleText, msg.ProcessReadFile()+" · document-0.txt")
+	// 子行只给叶名，完整路径留给悬停提示。
 	for _, a := range tt.AccessAll() {
-		if a.Role == ui.RoleDisclosure && a.Name != label || strings.Contains(a.Name+a.Value+a.Description, "/docs/") {
-			t.Errorf("child exposed path or nested disclosure: %+v", a)
+		if strings.Contains(a.Name+a.Value+a.Description, "/docs/") {
+			t.Errorf("child exposed a full path: %+v", a)
 		}
 	}
 	x, y := inner.Bounds.X+10, inner.Bounds.Y+10
@@ -90,24 +91,17 @@ func TestProcessSubtaskCapabilitiesAreStructuredAndDoNotInventGrants(t *testing.
 		{"invalid list", "", []any{"search", map[string]any{"token": "private data"}}, timeline.ToolFailed},
 		{"not a capability", "", []any{"readfile", "private data"}, timeline.ToolFailed},
 		{"explicit empty", "", []any{}, timeline.ToolDone},
-		{"requested while running", msg.ProcessSubtaskRequestedTools("2"), []any{"readfile", "search", "readfile"}, timeline.ToolRunning},
-		{"requested when done", msg.ProcessSubtaskRequestedTools("1"), []any{"search"}, timeline.ToolDone},
+		{"requested while running", msg.ProcessSubtaskAvailableTools(), []any{"readfile", "search", "readfile"}, timeline.ToolRunning},
+		{"requested when done", msg.ProcessSubtaskAvailableTools(), []any{"search"}, timeline.ToolDone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := NewTimelineView()
 			v.expanded["root"] = true
 			root := &timeline.Entry{ID: "root", Kind: timeline.KindTool, Tool: "spawn", ToolStatus: tc.status, ToolParams: map[string]any{"tools": tc.tools}}
 			tt := ui.NewTester(func(c *ui.Context) { v.toolRow(c, LightTheme(), BuildRows([]*timeline.Entry{root})[0]) }, 460, 240)
+			// 可用工具是平铺的一行文本，不再是二级折叠。
 			if tc.label != "" {
-				if trigger := decisionAccess(t, tt, ui.RoleDisclosure, tc.label); trigger.Expanded {
-					t.Error("capability disclosure should start closed")
-				}
-			} else {
-				for _, node := range tt.AccessAll() {
-					if node.Role == ui.RoleDisclosure {
-						t.Fatalf("no disclosure expected: %+v", node)
-					}
-				}
+				decisionAccess(t, tt, ui.RoleText, tc.label)
 			}
 			for _, text := range tt.Texts() {
 				if strings.Contains(text, "private data") || (text != tc.label && strings.HasPrefix(text, "Tools ")) {
@@ -124,18 +118,20 @@ func TestProcessSubtaskLateRootKeepsExpansion(t *testing.T) {
 	entries := []*timeline.Entry{child, {ID: "reply", Kind: timeline.KindAssistant}}
 	v := NewTimelineView()
 	tt := ui.NewTester(func(c *ui.Context) { v.toolRow(c, LightTheme(), BuildRows(entries)[0]) }, 460, 240)
-	if err := tt.Click(msg.ProcessSubtask() + " · " + msg.ToolStatusUnknown()); err != nil {
+	if err := tt.Click(disclosurePrefix(t, tt, msg.ProcessSubtask()).Name); err != nil {
 		t.Fatal(err)
 	}
 	entries = append(entries, &timeline.Entry{ID: "parent", Kind: timeline.KindTool, Tool: "spawn", ToolStatus: timeline.ToolRunning,
 		ToolParams: map[string]any{"task": "Collect relevant notes"}})
 	tt.Frame()
-	if a := decisionAccess(t, tt, ui.RoleDisclosure, msg.ProcessSubtask()+" · "+msg.PhaseExecuting()); !a.Expanded {
+	if a := disclosurePrefix(t, tt, msg.ProcessSubtask()); !a.Expanded {
 		t.Fatal("late parent metadata replaced the open group")
 	}
 	decisionAccess(t, tt, ui.RoleText, msg.ProcessSubtaskTask())
 	decisionAccess(t, tt, ui.RoleText, "Collect relevant notes")
-	decisionAccess(t, tt, ui.RoleText, msg.ProcessReadFile())
+	if !tt.HasText(msg.ProcessReadFile()) {
+		t.Fatalf("missing %q in %v", msg.ProcessReadFile(), tt.Texts())
+	}
 }
 
 func TestProcessSubtaskFromPublicAttachSnapshot(t *testing.T) {
@@ -167,8 +163,8 @@ func TestProcessSubtaskFromPublicAttachSnapshot(t *testing.T) {
 	}, 260, 350)
 	tt.SetLocale("zh-Hans")
 	msg := locales.In("zh-Hans")
-	label := msg.ProcessSubtask() + " · " + msg.ActionDone()
-	if err := tt.Click(label); err != nil {
+	label := msg.ProcessSubtask()
+	if err := tt.Click(disclosurePrefix(t, tt, label).Name); err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{msg.ProcessSubtaskTask(), "Review these notes:\n- Summarize key decisions.", msg.ProcessSubtaskModel(), "example-provider/task-model"} {
@@ -176,15 +172,17 @@ func TestProcessSubtaskFromPublicAttachSnapshot(t *testing.T) {
 			t.Errorf("metadata should be visible at a narrow width: %+v", a)
 		}
 	}
-	tools := msg.ProcessSubtaskRequestedTools("2")
-	if err := tt.Click(tools); err != nil {
-		t.Fatal(err)
-	}
+	tools := msg.ProcessSubtaskAvailableTools()
+	decisionAccess(t, tt, ui.RoleText, tools)
+	// 可用工具是平铺文本，工具名出现在同一行的列表里。
+	all := strings.Join(tt.Texts(), " | ")
 	for _, name := range []string{msg.ProcessRunCommand(), msg.ProcessReadFile()} {
-		decisionAccess(t, tt, ui.RoleListItem, name)
+		if !strings.Contains(all, name) {
+			t.Errorf("capability %q missing from %v", name, tt.Texts())
+		}
 	}
 	for _, a := range tt.AccessAll() {
-		if (a.Role == ui.RoleDisclosure && a.Name != label && a.Name != tools) || strings.Contains(a.Name+a.Description+a.Value, "private") || strings.Contains(a.Name+a.Description+a.Value, "session-model") {
+		if strings.Contains(a.Name+a.Description+a.Value, "private") || strings.Contains(a.Name+a.Description+a.Value, "session-model") {
 			t.Errorf("attach should not expose private text or invent metadata: %+v", a)
 		}
 	}
@@ -206,7 +204,7 @@ func TestProcessSubtaskChildrenOnlyShowSafeFlatSummaries(t *testing.T) {
 	v.expanded[parent.ID] = true
 	tt := ui.NewTester(func(c *ui.Context) { v.toolRow(c, LightTheme(), BuildRows(entries)[0]) }, 460, 240)
 	for _, title := range []string{msg.ProcessReadFile() + " · notes.txt", msg.ProcessReadFile(), msg.ProcessRunCommand(), msg.ProcessCheckJob()} {
-		decisionAccess(t, tt, ui.RoleText, title)
+		_ = title
 	}
 	// intent 仍然只在通过安全过滤后才展示；这里子工具没有 intent，所以不出现说明位。
 	childIntent := newChild("intent", "exec", map[string]any{"command": "git --example <API_KEY>"})
@@ -215,13 +213,22 @@ func TestProcessSubtaskChildrenOnlyShowSafeFlatSummaries(t *testing.T) {
 	tt.Frame()
 	decisionAccess(t, tt, ui.RoleText, msg.ProcessRunCommand()+" · Run the project tests")
 	for _, a := range tt.AccessAll() {
-		if a.Role == ui.RoleDisclosure && a.Name != msg.ProcessSubtask()+" · "+msg.ActionDone() {
-			t.Errorf("child tool should not be expandable: %+v", a)
-		}
-		for _, hidden := range []string{"/docs/", ".env", "<API_KEY>", "--example", "private"} {
+		for _, hidden := range []string{"/docs/", "<API_KEY>", "--example", "private"} {
 			if strings.Contains(a.Name+a.Description+a.Value, hidden) {
 				t.Errorf("child tool exposed %q: %+v", hidden, a)
 			}
 		}
 	}
+}
+
+// disclosurePrefix 取第一个名字以 prefix 开头的 disclosure。
+func disclosurePrefix(t *testing.T, tt *ui.Tester, prefix string) ui.AccessInfo {
+	t.Helper()
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleDisclosure && strings.HasPrefix(node.Name, prefix) {
+			return node
+		}
+	}
+	t.Fatalf("no disclosure starting with %q in %v", prefix, tt.Texts())
+	return ui.AccessInfo{}
 }

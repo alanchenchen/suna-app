@@ -64,8 +64,10 @@ func (t *Timeline) handleUsage(data []byte) {
 	// 用当前 run 的 ID 判断归属：Runtime 的 agent.usage 不带 run_id，
 	// 但这条事件总是属于当前 run，所以本地取即可。
 	runID := ""
+	retried := false
 	if t.run != nil {
 		runID = t.run.ID
+		retried = t.run.Attempt > 1
 	}
 	prev := t.usage
 	t.usage = Usage{
@@ -80,11 +82,13 @@ func (t *Timeline) handleUsage(data []byte) {
 		TurnOutputTokens: params.OutputTokens,
 		TurnDurationMs:   params.DurationMs,
 		TurnRequests:     1,
+		TurnRetried:      retried,
 	}
+	// 缺字段当 0 计：Runtime 的 cache_read_tokens 带 omitempty，
+	// 未命中时根本不发，不能当成“不可信”而丢掉整轮命中率。
 	if params.CacheReadTokens != nil && *params.CacheReadTokens >= 0 && *params.CacheReadTokens <= params.InputTokens {
 		t.usage.CacheReadKnown = true
 		t.usage.CacheReadTokens = *params.CacheReadTokens
-		t.usage.TurnCacheKnown = true
 		t.usage.TurnCacheRead = *params.CacheReadTokens
 	}
 	if runID != "" && prev.TurnRunID == runID {
@@ -93,7 +97,7 @@ func (t *Timeline) handleUsage(data []byte) {
 		t.usage.TurnDurationMs += prev.TurnDurationMs
 		t.usage.TurnRequests += prev.TurnRequests
 		t.usage.TurnCacheRead += prev.TurnCacheRead
-		t.usage.TurnCacheKnown = t.usage.TurnCacheKnown && prev.TurnCacheKnown
+		t.usage.TurnRetried = t.usage.TurnRetried || prev.TurnRetried
 	}
 	t.markDirty()
 }

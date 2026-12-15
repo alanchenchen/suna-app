@@ -654,6 +654,26 @@ func (msgs Messages) ToolGroupExtensions(count int) string {
 	return Catalog.Format(msgs.locale, "toolGroupExtensions", map[string]any{"count": count})
 }
 
+// ToolGroupCancelled says "{count, plural, one {# stopped} other {# stopped}}"
+// in the language the app shows.
+func ToolGroupCancelled(count int) string { return In(i18n.Locale()).ToolGroupCancelled(count) }
+
+// ToolGroupCancelled says "{count, plural, one {# stopped} other {# stopped}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupCancelled(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupCancelled", map[string]any{"count": count})
+}
+
+// ToolGroupUnknown says "{count, plural, one {# unknown} other {# unknown}}"
+// in the language the app shows.
+func ToolGroupUnknown(count int) string { return In(i18n.Locale()).ToolGroupUnknown(count) }
+
+// ToolGroupUnknown says "{count, plural, one {# unknown} other {# unknown}}"
+// in the language of msgs.
+func (msgs Messages) ToolGroupUnknown(count int) string {
+	return Catalog.Format(msgs.locale, "toolGroupUnknown", map[string]any{"count": count})
+}
+
 // ToolGroupRejected says "{count, plural, one {# rejected} other {# rejected}}"
 // in the language the app shows.
 func ToolGroupRejected(count int) string { return In(i18n.Locale()).ToolGroupRejected(count) }
@@ -1118,6 +1138,16 @@ func MdLinkReveal() string { return In(i18n.Locale()).MdLinkReveal() }
 // in the language of msgs.
 func (msgs Messages) MdLinkReveal() string {
 	return Catalog.Format(msgs.locale, "mdLinkReveal", nil)
+}
+
+// MdLinkCopyURL says "Copy link"
+// in the language the app shows.
+func MdLinkCopyURL() string { return In(i18n.Locale()).MdLinkCopyURL() }
+
+// MdLinkCopyURL says "Copy link"
+// in the language of msgs.
+func (msgs Messages) MdLinkCopyURL() string {
+	return Catalog.Format(msgs.locale, "mdLinkCopyURL", nil)
 }
 
 // MdLinkCopyPath says "Copy path"
@@ -3106,11 +3136,21 @@ func (msgs Messages) UsageOutput() string {
 	return Catalog.Format(msgs.locale, "usageOutput", nil)
 }
 
-// UsageSpeed says "Generation speed"
+// UsageTokenPerSecond says "{rate} tokens/s"
+// in the language the app shows.
+func UsageTokenPerSecond(rate string) string { return In(i18n.Locale()).UsageTokenPerSecond(rate) }
+
+// UsageTokenPerSecond says "{rate} tokens/s"
+// in the language of msgs.
+func (msgs Messages) UsageTokenPerSecond(rate string) string {
+	return Catalog.Format(msgs.locale, "usageTokenPerSecond", map[string]any{"rate": rate})
+}
+
+// UsageSpeed says "Output speed"
 // in the language the app shows.
 func UsageSpeed() string { return In(i18n.Locale()).UsageSpeed() }
 
-// UsageSpeed says "Generation speed"
+// UsageSpeed says "Output speed"
 // in the language of msgs.
 func (msgs Messages) UsageSpeed() string {
 	return Catalog.Format(msgs.locale, "usageSpeed", nil)
@@ -3210,6 +3250,222 @@ func ProcessFileUnchanged() string { return In(i18n.Locale()).ProcessFileUnchang
 // in the language of msgs.
 func (msgs Messages) ProcessFileUnchanged() string {
 	return Catalog.Format(msgs.locale, "processFileUnchanged", nil)
+}
+
+// ProcessDetailPath says "Path"
+// in the language the app shows.
+func ProcessDetailPath() string { return In(i18n.Locale()).ProcessDetailPath() }
+
+// ProcessDetailPath says "Path"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailPath() string {
+	return Catalog.Format(msgs.locale, "processDetailPath", nil)
+}
+
+// ProcessDetailSource says "Source"
+// in the language the app shows.
+func ProcessDetailSource() string { return In(i18n.Locale()).ProcessDetailSource() }
+
+// ProcessDetailSource says "Source"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailSource() string {
+	return Catalog.Format(msgs.locale, "processDetailSource", nil)
+}
+
+// ProcessDetailTarget says "Destination"
+// in the language the app shows.
+func ProcessDetailTarget() string { return In(i18n.Locale()).ProcessDetailTarget() }
+
+// ProcessDetailTarget says "Destination"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailTarget() string {
+	return Catalog.Format(msgs.locale, "processDetailTarget", nil)
+}
+
+// ProcessDetailRange says "Range"
+// in the language the app shows.
+func ProcessDetailRange() string { return In(i18n.Locale()).ProcessDetailRange() }
+
+// ProcessDetailRange says "Range"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailRange() string {
+	return Catalog.Format(msgs.locale, "processDetailRange", nil)
+}
+
+// ProcessDetailMode says "Mode"
+// in the language the app shows.
+func ProcessDetailMode() string { return In(i18n.Locale()).ProcessDetailMode() }
+
+// ProcessDetailMode says "Mode"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailMode() string {
+	return Catalog.Format(msgs.locale, "processDetailMode", nil)
+}
+
+// ProcessDetailScope says "Scope"
+// in the language the app shows.
+func ProcessDetailScope() string { return In(i18n.Locale()).ProcessDetailScope() }
+
+// ProcessDetailScope says "Scope"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailScope() string {
+	return Catalog.Format(msgs.locale, "processDetailScope", nil)
+}
+
+// ProcessDetailFlags says "Flags"
+// in the language the app shows.
+func ProcessDetailFlags() string { return In(i18n.Locale()).ProcessDetailFlags() }
+
+// ProcessDetailFlags says "Flags"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailFlags() string {
+	return Catalog.Format(msgs.locale, "processDetailFlags", nil)
+}
+
+// ProcessDetailURL says "URL"
+// in the language the app shows.
+func ProcessDetailURL() string { return In(i18n.Locale()).ProcessDetailURL() }
+
+// ProcessDetailURL says "URL"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailURL() string {
+	return Catalog.Format(msgs.locale, "processDetailURL", nil)
+}
+
+// ProcessDetailParams says "Parameters"
+// in the language the app shows.
+func ProcessDetailParams() string { return In(i18n.Locale()).ProcessDetailParams() }
+
+// ProcessDetailParams says "Parameters"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailParams() string {
+	return Catalog.Format(msgs.locale, "processDetailParams", nil)
+}
+
+// ProcessDetailNoExtra says "No more detail"
+// in the language the app shows.
+func ProcessDetailNoExtra() string { return In(i18n.Locale()).ProcessDetailNoExtra() }
+
+// ProcessDetailNoExtra says "No more detail"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailNoExtra() string {
+	return Catalog.Format(msgs.locale, "processDetailNoExtra", nil)
+}
+
+// ProcessDetailAll says "All"
+// in the language the app shows.
+func ProcessDetailAll() string { return In(i18n.Locale()).ProcessDetailAll() }
+
+// ProcessDetailAll says "All"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailAll() string {
+	return Catalog.Format(msgs.locale, "processDetailAll", nil)
+}
+
+// ProcessDetailLines says "Lines {from}–{to}"
+// in the language the app shows.
+func ProcessDetailLines(from string, to string) string {
+	return In(i18n.Locale()).ProcessDetailLines(from, to)
+}
+
+// ProcessDetailLines says "Lines {from}–{to}"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailLines(from string, to string) string {
+	return Catalog.Format(msgs.locale, "processDetailLines", map[string]any{"from": from, "to": to})
+}
+
+// ProcessDetailRecursiveDepth says "Recursive {depth} levels"
+// in the language the app shows.
+func ProcessDetailRecursiveDepth(depth string) string {
+	return In(i18n.Locale()).ProcessDetailRecursiveDepth(depth)
+}
+
+// ProcessDetailRecursiveDepth says "Recursive {depth} levels"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailRecursiveDepth(depth string) string {
+	return Catalog.Format(msgs.locale, "processDetailRecursiveDepth", map[string]any{"depth": depth})
+}
+
+// ProcessDetailItems says "{count} items"
+// in the language the app shows.
+func ProcessDetailItems(count string) string { return In(i18n.Locale()).ProcessDetailItems(count) }
+
+// ProcessDetailItems says "{count} items"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailItems(count string) string {
+	return Catalog.Format(msgs.locale, "processDetailItems", map[string]any{"count": count})
+}
+
+// ProcessDetailReplacements says "{count} replacements"
+// in the language the app shows.
+func ProcessDetailReplacements(count string) string {
+	return In(i18n.Locale()).ProcessDetailReplacements(count)
+}
+
+// ProcessDetailReplacements says "{count} replacements"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailReplacements(count string) string {
+	return Catalog.Format(msgs.locale, "processDetailReplacements", map[string]any{"count": count})
+}
+
+// ProcessDetailWriteMode says "overwrite"
+// in the language the app shows.
+func ProcessDetailWriteMode() string { return In(i18n.Locale()).ProcessDetailWriteMode() }
+
+// ProcessDetailWriteMode says "overwrite"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailWriteMode() string {
+	return Catalog.Format(msgs.locale, "processDetailWriteMode", nil)
+}
+
+// ProcessDetailCreateMode says "create"
+// in the language the app shows.
+func ProcessDetailCreateMode() string { return In(i18n.Locale()).ProcessDetailCreateMode() }
+
+// ProcessDetailCreateMode says "create"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailCreateMode() string {
+	return Catalog.Format(msgs.locale, "processDetailCreateMode", nil)
+}
+
+// ProcessDetailAppendMode says "append"
+// in the language the app shows.
+func ProcessDetailAppendMode() string { return In(i18n.Locale()).ProcessDetailAppendMode() }
+
+// ProcessDetailAppendMode says "append"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailAppendMode() string {
+	return Catalog.Format(msgs.locale, "processDetailAppendMode", nil)
+}
+
+// ProcessDetailRecursiveFlag says "recursive"
+// in the language the app shows.
+func ProcessDetailRecursiveFlag() string { return In(i18n.Locale()).ProcessDetailRecursiveFlag() }
+
+// ProcessDetailRecursiveFlag says "recursive"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailRecursiveFlag() string {
+	return Catalog.Format(msgs.locale, "processDetailRecursiveFlag", nil)
+}
+
+// ProcessDetailOverwriteFlag says "overwrite"
+// in the language the app shows.
+func ProcessDetailOverwriteFlag() string { return In(i18n.Locale()).ProcessDetailOverwriteFlag() }
+
+// ProcessDetailOverwriteFlag says "overwrite"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailOverwriteFlag() string {
+	return Catalog.Format(msgs.locale, "processDetailOverwriteFlag", nil)
+}
+
+// ProcessDetailCreateDirsFlag says "create dirs"
+// in the language the app shows.
+func ProcessDetailCreateDirsFlag() string { return In(i18n.Locale()).ProcessDetailCreateDirsFlag() }
+
+// ProcessDetailCreateDirsFlag says "create dirs"
+// in the language of msgs.
+func (msgs Messages) ProcessDetailCreateDirsFlag() string {
+	return Catalog.Format(msgs.locale, "processDetailCreateDirsFlag", nil)
 }
 
 // ProcessJobID says "Job: {id}"
@@ -3606,6 +3862,26 @@ func ProcessExecJobTotal(duration string) string {
 // in the language of msgs.
 func (msgs Messages) ProcessExecJobTotal(duration string) string {
 	return Catalog.Format(msgs.locale, "processExecJobTotal", map[string]any{"duration": duration})
+}
+
+// ProcessSubtaskAvailableTools says "Available tools"
+// in the language the app shows.
+func ProcessSubtaskAvailableTools() string { return In(i18n.Locale()).ProcessSubtaskAvailableTools() }
+
+// ProcessSubtaskAvailableTools says "Available tools"
+// in the language of msgs.
+func (msgs Messages) ProcessSubtaskAvailableTools() string {
+	return Catalog.Format(msgs.locale, "processSubtaskAvailableTools", nil)
+}
+
+// ProcessSubtaskSteps says "{count} steps"
+// in the language the app shows.
+func ProcessSubtaskSteps(count string) string { return In(i18n.Locale()).ProcessSubtaskSteps(count) }
+
+// ProcessSubtaskSteps says "{count} steps"
+// in the language of msgs.
+func (msgs Messages) ProcessSubtaskSteps(count string) string {
+	return Catalog.Format(msgs.locale, "processSubtaskSteps", map[string]any{"count": count})
 }
 
 // ProcessSubtaskTask says "Task"

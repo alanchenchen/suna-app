@@ -68,11 +68,12 @@ func TestToolHeadingShowsSearchCount(t *testing.T) {
 		ToolFeedback: timeline.ToolFeedback{MatchedFiles: ptrInt64(12)},
 	}
 	title := toolHeading(nil, entry).title
-	if want := msg.ProcessSearch() + " · docs · " + msg.ProcessSearchMatchedFiles("12"); title != want {
+	if want := msg.ProcessSearch() + ` · "x" · ` + msg.ProcessSearchMatchedFiles("12"); title != want {
 		t.Fatalf("search heading = %q, want %q", title, want)
 	}
-	if lines := toolFeedbackLines(msg, entry); len(lines) != 0 {
-		t.Fatalf("search repeated its count in details: %v", lines)
+	// 搜索词在主行，匹配数也不在展开里重复。
+	if fields := toolDetailFields(msg, entry); len(fields) != 2 {
+		t.Fatalf("search details = %+v", fields)
 	}
 }
 

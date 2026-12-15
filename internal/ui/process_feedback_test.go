@@ -51,15 +51,15 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 		{"exec end only", "", `{"id":"tool","tool":"exec","result":"private data","metadata":{"kind":"exec","action":"status","job_id":"` + job + `"}}`, msg.ProcessCheckJob(), nil, []string{"Job: " + job}},
 		{"unstructured job", `{"id":"tool","tool":"exec","params":{"background":true}}`,
 			`{"id":"tool","tool":"exec","result":"Exec started background job ` + job + `. private data","metadata":{"kind":"exec","action":"run","job_id":"private data"}}`, msg.ProcessBackgroundCommand(), nil, nil},
-		{"search counts", `{"id":"tool","tool":"search","params":{"path":"/home/docs","pattern":"private data","limit":30}}`,
+		{"search counts", `{"id":"tool","tool":"search","params":{"path":"/home/docs","pattern":"needle","limit":30}}`,
 			`{"id":"tool","tool":"search","result":"Found 28 matches in 99 files. private data","metadata":{"kind":"search_result","files_matched":3,"matches":28,"truncated":true}}`,
-			msg.ProcessSearch(), []string{"docs", msg.ProcessSearchMatchedFiles("3")}, nil},
+			msg.ProcessSearch(), []string{`"needle"`, msg.ProcessSearchMatchedFiles("3")}, nil},
 		{"zero count", `{"id":"tool","tool":"search","params":{"path":"."}}`, `{"id":"tool","tool":"search","metadata":{"kind":"search_result","files_matched":0}}`, msg.ProcessSearch(), []string{msg.ProcessSearchMatchedFiles("0")}, nil},
 		{"bad count", `{"id":"tool","tool":"search"}`, `{"id":"tool","tool":"search","result":"Found 28 matches in 12 files. private data","metadata":{"kind":"search_result","files_matched":2.5}}`, msg.ProcessSearch(), nil, nil},
 		{"list folder", `{"id":"tool","tool":"listdir","params":{"path":"/home/docs","limit":30}}`,
 			`{"id":"tool","tool":"listdir","result":"Found 28 files. private data","result_bytes":90,"metadata":{"kind":"search_result","files_matched":28}}`, msg.ProcessListFolder(), []string{"docs"}, nil},
 		{"copy entries", `{"id":"tool","tool":"filesystem","params":{"action":"copy","path":"/home/photos","destination":"C:\\workspace\\archive","recursive":true}}`,
-			`{"id":"tool","tool":"filesystem","result":"private data","metadata":{"kind":"fs_change","action":"copy","entries":5,"destination":"private data"}}`, msg.ProcessCopyPath(), []string{"photos → archive"}, []string{"Entries: 5"}},
+			`{"id":"tool","tool":"filesystem","result":"private data","metadata":{"kind":"fs_change","action":"copy","entries":5,"destination":"private data"}}`, msg.ProcessCopyPath(), []string{"photos → archive"}, []string{"Source", "/home/photos", "Destination", "C:\\workspace\\archive", "Flags", "recursive · 5 items"}},
 		{"read with truncated output has no empty disclosure", `{"id":"tool","tool":"readfile","params":{"path":"/home/notes.txt"}}`,
 			`{"id":"tool","tool":"readfile","result":"private data","result_truncated":true}`, msg.ProcessReadFile(), []string{"notes.txt"}, nil},
 		{"file edit keeps only useful metadata", `{"id":"tool","tool":"editfile","params":{"path":"/home/notes.txt","edits":[{"old_string":"private data","new_string":"private data"}]}}`,
@@ -104,12 +104,6 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 				if err := tt.Click(title); err != nil {
 					t.Fatal(err)
 				}
-			} else {
-				for _, a := range tt.AccessAll() {
-					if a.Role == ui.RoleDisclosure {
-						t.Errorf("empty disclosure: %+v", a)
-					}
-				}
 			}
 			texts := tt.Texts()
 			for _, want := range tc.details {
@@ -119,6 +113,7 @@ func TestProcessFeedbackUsesOnlyAllowlistedWireFields(t *testing.T) {
 			}
 			for _, text := range texts {
 				if !slices.Contains(tc.details, text) && !slices.Contains(tags, text) &&
+					!slices.Contains(detailLabels(msg), text) &&
 					!strings.HasPrefix(text, title) && text != title && text != state {
 					t.Errorf("unexpected visible detail %q", text)
 				}
@@ -184,5 +179,15 @@ func TestProcessSnapshotChildrenStayInSubtaskRows(t *testing.T) {
 		rows[1].subtaskRoot == nil || rows[1].subtaskRoot.ToolStatus != timeline.ToolFailed || len(rows[1].children) != 1 || rows[1].children[0].ToolStatus != timeline.ToolDone ||
 		rows[2].Entry.Text != "Intervening reply" {
 		t.Fatalf("snapshot projection did not preserve child containment and order: %+v", rows)
+	}
+}
+
+// detailLabels 是展开面板固定的字段名，不属于工具输出。
+func detailLabels(msg locales.Messages) []string {
+	return []string{
+		msg.ProcessDetailPath(), msg.ProcessDetailSource(), msg.ProcessDetailTarget(),
+		msg.ProcessDetailRange(), msg.ProcessDetailMode(), msg.ProcessDetailScope(),
+		msg.ProcessDetailFlags(), msg.ProcessDetailURL(), msg.ProcessDetailParams(),
+		msg.ProcessDetailNoExtra(), msg.ProcessDetailAll(), msg.ProcessDetailWriteMode(),
 	}
 }

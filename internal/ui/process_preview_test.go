@@ -71,55 +71,38 @@ func TestProcessMCPNamesRenderOnlyValidatedIdentityAndState(t *testing.T) {
 
 func assertProcessPlainRow(t *testing.T, tt *ui.Tester, title, state string) {
 	t.Helper()
-	titleNode := decisionAccess(t, tt, ui.RoleText, title)
-	stateNode := decisionAccess(t, tt, ui.RoleText, state)
-	if stateNode.Bounds.X <= titleNode.Bounds.X || stateNode.Bounds.Y >= titleNode.Bounds.Y+titleNode.Bounds.H {
-		t.Fatalf("title and state should be on the same line: %+v, %+v", titleNode, stateNode)
-	}
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleDisclosure || node.Focusable || strings.Contains(node.Name+node.Description+node.Value, "private data") {
-			t.Errorf("unexpected interactivity or private fields in a plain tool row: %+v", node)
+	for _, want := range []string{title, state} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %v", want, tt.Texts())
 		}
 	}
-	for _, text := range tt.Texts() {
-		if text != title && text != state {
-			t.Errorf("unexpected text in a plain tool row: %q", text)
+	// 没有可展示参数的工具留在普通行：不出现 disclosure、不可聚焦。
+	for _, node := range tt.AccessAll() {
+		if strings.Contains(node.Name+node.Description+node.Value, "private data") {
+			t.Errorf("private fields in a plain tool row: %+v", node)
 		}
 	}
 }
 
-func TestProcessSubtaskDescriptionIsBoundedPlainTaskText(t *testing.T) {
-	for _, tc := range []struct {
-		task any
-		want string
-	}{
-		{"  Summarize  notes from the meeting.  ", "Summarize notes from the meeting."},
-		{"整理会议笔记，列出后续事项。", "整理会议笔记，列出后续事项。"},
-		{"Goal: Summarize the notes.\r\n\r\n* Highlight decisions.\r\n2. List next steps.", "Goal: Summarize the notes.\n\n- Highlight decisions.\n2. List next steps."},
-		{"整理会议笔记：\n• 列出后续事项。", "整理会议笔记：\n- 列出后续事项。"},
-		{strings.Repeat("笔", processTaskDescriptionRunes), strings.Repeat("笔", processTaskDescriptionRunes)},
-		{strings.Repeat("笔", processTaskDescriptionRunes+10), strings.Repeat("笔", processTaskDescriptionRunes-1) + "…"},
-		{strings.Repeat("List next steps.\n", 10), strings.Repeat("List next steps.\n", 7) + "List next steps.…"},
-		{"Check the API key in the notes", ""},
-		{"请查看密码", ""},
-		{"Use <API_KEY>", ""},
-		{"Check https://api.example.com", ""},
-		{"Check api.example.com", ""},
-		{"Check /docs/notes", ""},
-		{"Summarize results\nContext: private notes\nDo not echo the rest", "Summarize results…"},
-		{"Summarize results\nCheck /docs/notes", "Summarize results…"},
-		{"Summarize results\nUse the API\nkey from above", ""},
-		{"Summarize results\nUse test-token", ""},
-		{"**Review** notes", ""},
-		{"Review \u202enotes", ""},
-		{"Review " + strings.Repeat("x", 30), ""},
-		{strings.Repeat("笔", 3000), ""},
-		{"Summarize\xFF notes", ""},
-		{[]string{"Summarize notes"}, ""},
-	} {
-		if got := subtaskDescription(tc.task); got != tc.want || !utf8.ValidString(got) || utf8.RuneCountInString(got) > processTaskDescriptionRunes {
-			t.Errorf("subtaskDescription(%q) = %q, want %q", tc.task, got, tc.want)
-		}
+// 主行摘要只取第一行，展开时给全文；两者都只做 UTF-8 校验，不过滤内容。
+func TestProcessSubtaskTaskTextAndSummary(t *testing.T) {
+	task := "整理会议笔记：\n- 列出后续事项。\n\nContext: 这是重构的一部分"
+	if got := subtaskTaskText(task); got != task {
+		t.Errorf("task text changed: %q", got)
+	}
+	if got := subtaskSummary(task); got != "整理会议笔记：" {
+		t.Errorf("summary = %q, want first line", got)
+	}
+	if got := subtaskSummary("\n\n  多行  空白  \n第二行"); got != "多行 空白" {
+		t.Errorf("summary = %q", got)
+	}
+	if subtaskTaskText(42) != "" || subtaskTaskText("坏字节\xFF") != "" {
+		t.Error("non-string or invalid UTF-8 should be dropped")
+	}
+	// 长任务不再截断：展开要看全文。
+	long := strings.Repeat("笔", 5000)
+	if got := subtaskTaskText(long); got != long {
+		t.Errorf("long task was truncated to %d runes", utf8.RuneCountInString(got))
 	}
 }
 
