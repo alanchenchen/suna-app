@@ -75,7 +75,8 @@ func (v *TimelineView) processRow(c *ui.Context, theme Theme, id string, categor
 			}
 		})
 		if expanded {
-			panel := ui.Column(c).FillWidth().Padding(0, 0, 4, processIndent).Gap(4)
+			// 左右都缩进：面板不越过标题行的右边界。
+			panel := ui.Column(c).FillWidth().Padding(0, processIndent, 4, processIndent).Gap(4)
 			panel.Children(details)
 			trigger.Controls(panel)
 		}
@@ -191,6 +192,8 @@ func reasoningHeading(msg locales.Messages, entry *timeline.Entry, now time.Time
 	if !entry.StartedAt.IsZero() && !end.IsZero() && !end.Before(entry.StartedAt) {
 		heading.elapsed = processElapsed(msg, end.Sub(entry.StartedAt))
 	}
+	// 思考行没有目标信息，时间就是它唯一的进度信号，收起时也要看得到。
+	heading.elapsedLive = true
 	return heading
 }
 
@@ -342,8 +345,10 @@ func toolHeading(c *ui.Context, tool *timeline.Entry) processHeading {
 	// 成功静默：一轮里绝大多数行都是完成，逐行写会把异常淹没。
 	// 异常（失败、拒绝、等待、执行中、未知）仍带文字。
 	h.stateQuiet = tool.ToolStatus == timeline.ToolDone
-	// 收起时完成的耗时进展开；展开后它出现在同一标题行右侧（showElapsed）。
-	h.elapsedLive = tool.ToolStatus == timeline.ToolRunning || tool.ToolStatus == timeline.ToolGuard
+	// 收起的行不占耗时，只留成功的（已进展开）；但失败要能看出
+	// 是 3 秒报错还是 60 秒超时。等待用户不在其中：那是等人，不是在跑。
+	h.elapsedLive = tool.ToolStatus != timeline.ToolDone && tool.ToolStatus != timeline.ToolGuard &&
+		tool.ToolStatus != timeline.ToolUnknown
 	return h
 }
 

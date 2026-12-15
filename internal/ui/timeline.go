@@ -48,10 +48,6 @@ const (
 	// 正文行在此基础上再加 bodyInset；工具行只用这一层，
 	// 所以大窗下命令和代码块能比正文宽。
 	listInset float32 = 16
-	// toolExtraWidth 是工具行比正文多出的宽度。
-	// 不完全放开：工具行贴到窗口右边缘、正文却居中时，
-	// 左右留白会失衡，看起来像两块不相干的列。
-	toolExtraWidth float32 = 120
 )
 
 // bodyLineHeight 是正文行高。
@@ -197,13 +193,11 @@ func (v *TimelineView) viewHistory(c *ui.Context, theme Theme, padding float32, 
 // 消息出现时淡入并轻微上浮，与 AGENTS.md 约定的三种动效一致。
 func (v *TimelineView) row(c *ui.Context, theme Theme, row Row) {
 	if row.Tools != nil {
-		// 工具行左对齐正文，只向右多占一截：
-		// 命令行、路径与代码块需要空间，但左边必须和正文对齐，
-		// 否则每一行都从不同位置起头。
-		left := v.bodyInset
-		right := max(0, v.bodyInset-toolExtraWidth)
+		// 工具行与正文同一右边界：展开面板里是长路径与任务文本，
+		// 再往右就会被窗口裁掉，也让每一行的右缘参差不齐。
+		// 命令行与代码块在内部自己限高滚动，不靠行宽撑。
 		ui.Column(c).Key("tools:"+row.Tools[0].ID).FillWidth().
-			Padding(0, right, 0, left).Children(func() {
+			Padding(0, v.bodyInset).Children(func() {
 			v.toolRow(c, theme, row)
 		})
 		return

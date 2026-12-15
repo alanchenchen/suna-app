@@ -10,10 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const (
-	processSubtaskMaxHeight = 360
-	processSubtaskTaskMax   = 160
-)
+const processSubtaskMaxHeight = 360
 
 // subtaskRow 画一次子任务。
 //
@@ -25,6 +22,7 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 	section := msg.ProcessSubtask()
 	heading := processHeading{title: section}
 	status := timeline.ToolUnknown
+	missingParent := row.subtaskRoot == nil
 	var capabilities []string
 	var task, taskFull, model string
 	if parent := row.subtaskRoot; parent != nil {
@@ -39,8 +37,13 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 		// 不推断「完成」——两个工具调用之间本来就可能看不到父行。
 		status = subtaskStatusFromChildren(row.children)
 	}
-	heading.state = subtaskState(locale, msg, status)
+	heading.state = processStatus(msg, status)
 	heading.stateQuiet = status == timeline.ToolDone
+	// 父行缺失且子行没有任何方向时，不写「状态未知」：
+	// 那只是快照没带父行，不是真的出了问题。
+	if missingParent && status == timeline.ToolUnknown {
+		heading.state = ""
+	}
 	// 步数始终给：它比状态更能说明里面还有多少东西可看。
 	heading.title = subtaskTitle(locale, msg, task, len(row.children))
 
@@ -87,15 +90,6 @@ func subtaskTitle(locale string, msg locales.Messages, task string, steps int) s
 	return title
 }
 
-// subtaskState 给出要显示的状态词。
-//
-// 只在父行缺失且子行无法证明任何方向时显示「未知」；
-// 那时至少还有步数，不会让整行空着。
-func subtaskState(locale string, msg locales.Messages, status timeline.ToolStatus) string {
-	_ = locale
-	return processStatus(msg, status)
-}
-
 // subtaskStatusFromChildren 从子工具归并状态。
 //
 // 只断言方向明确的两件事：有在跑就是还在跑，有失败就给计数。
@@ -124,8 +118,11 @@ func subtaskChildRow(c *ui.Context, theme Theme, child *timeline.Entry) {
 		title += " · " + detail
 	}
 	msg := locales.In(c.Locale())
-	heading := processHeading{title: title, state: processStatus(msg, child.ToolStatus)}
+	heading := processHeading{title: title, state: processStatus(msg, child.ToolStatus),
+		elapsed: toolElapsed(c, msg, child)}
 	heading.stateQuiet = child.ToolStatus == timeline.ToolDone
+	heading.elapsedLive = child.ToolStatus != timeline.ToolDone && child.ToolStatus != timeline.ToolGuard &&
+		child.ToolStatus != timeline.ToolUnknown
 	ui.Column(c).Key(child.ID).FillWidth().Children(func() {
 		processHeadingRow(c, theme, toolCategory(child.Tool), heading, statusColor(theme, child.ToolStatus), false, nil)
 	})

@@ -55,11 +55,9 @@ func compactToolLine(c *ui.Context, theme Theme, msg locales.Messages, tool *tim
 		return
 	}
 	ink := statusColor(theme, tool.ToolStatus)
-	// 组标题已经说了是「3 个文件」，行里只要叶名。
-	title := toolTarget(tool)
-	if title == "" {
-		title = toolTitle(c.Locale(), tool)
-	}
+	// 分组里也要能看出每行做了什么：只给叶名时分不清是读、改还是删。
+	// 组标题只说类别与数量，具体动作留给每一行。
+	title := toolTitle(c.Locale(), tool)
 	detail := compactToolHint(msg, tool)
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").
@@ -94,9 +92,6 @@ func compactToolLine(c *ui.Context, theme Theme, msg locales.Messages, tool *tim
 func compactToolHint(msg locales.Messages, tool *timeline.Entry) string {
 	for _, field := range toolDetailFields(msg, tool) {
 		if field.label == msg.ProcessDetailPath() || field.label == msg.ProcessDetailSource() {
-			continue
-		}
-		if field.value == msg.ProcessDetailNoExtra() {
 			continue
 		}
 		return field.value

@@ -11,16 +11,29 @@ type chatScroll struct {
 	sessionID string
 	list      ui.ListState
 	position  ui.ScrollState
+	// pendingFollow 在切换会话后置位，直到列表真的报告到底才清。
+	// 首帧还没量出行高，AtEnd 不可信；只请求一次容易被丢掉。
+	pendingFollow bool
 }
 
 // 同一会话从新建草稿返回时节点可能复用，明确请求末尾而不是只置 FollowEnd。
-func (s *chatScroll) resumeAtEnd() { s.list.ScrollToEnd() }
+func (s *chatScroll) resumeAtEnd() {
+	s.pendingFollow = true
+	s.list.ScrollToEnd()
+}
 
 func (s *chatScroll) view(c *ui.Context, theme Theme, padding float32, sessionID string, v *TimelineView, source *timeline.Timeline, tail func(*ui.Context)) {
 	if !s.list.FollowEnd || s.sessionID != sessionID {
 		*s = chatScroll{sessionID: sessionID, list: ui.ListState{FollowEnd: true}}
 		v.resetHistory()
 		s.resumeAtEnd()
+	} else if s.pendingFollow {
+		// 列表已经量过行高还能到底，就不必再请求；否则再要一帧。
+		if s.list.AtEnd() {
+			s.pendingFollow = false
+		} else {
+			s.list.ScrollToEnd()
+		}
 	}
 
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
