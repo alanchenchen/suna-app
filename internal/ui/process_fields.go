@@ -174,6 +174,12 @@ func toolTarget(tool *timeline.Entry) string {
 	case "read_image":
 		source, _ := p["source"].(string)
 		return imageSourceLabel(source)
+	case "skill_start":
+		// 验证哪个技能：name 是唯一能区分两行的信息。
+		if name, _ := p["name"].(string); strings.TrimSpace(name) != "" {
+			return strings.TrimSpace(name)
+		}
+		return ""
 	case "filesystem":
 		source := localTargetName(path)
 		if action := filesystemAction(tool); action == "move" || action == "copy" {

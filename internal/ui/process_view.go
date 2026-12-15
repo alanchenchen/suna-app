@@ -26,7 +26,8 @@ type processHeading struct {
 	// stateQuiet 表示状态只进无障碍标签，不画在行上。
 	// 成功的行不写“完成”：一轮里绝大多数都成功，逐行写明只会淹没异常。
 	stateQuiet bool
-	// elapsedLive 表示耗时即使收起也要显示：只有正在执行或等待时才值得占主行。
+	// elapsedLive 表示耗时即使收起也要显示：执行中、失败、拒绝都值得看，
+	// 只有成功与等待用户不需要。
 	elapsedLive bool
 	// mono 用等宽字体渲染标题：分组内的命令用原文做标题，
 	// 等宽才能看出命令结构，也和下面的完整命令块一致。
@@ -325,7 +326,13 @@ func (v *TimelineView) skillRow(c *ui.Context, theme Theme, entry *timeline.Entr
 		state = msg.PhaseLoadingSkill()
 	}
 	heading := processHeading{title: label, state: state, elapsed: toolElapsed(c, msg, entry)}
-	v.processRow(c, theme, entry.ID, processSkill, heading, statusColor(theme, status), nil)
+	heading.elapsedLive = status == timeline.ToolRunning
+	// 技能行也能展开：路径与来源范围在参数里，看不到就只能猜。
+	var details func()
+	if fields := toolDetailFields(msg, entry); len(fields) > 0 {
+		details = func() { showToolFields(c, theme, fields) }
+	}
+	v.processRow(c, theme, entry.ID, processSkill, heading, statusColor(theme, status), details)
 }
 
 func processDetailText(c *ui.Context, theme Theme, text string) {

@@ -3176,18 +3176,6 @@ func (msgs Messages) SettingsSkillSection() string {
 	return Catalog.Format(msgs.locale, "settingsSkillSection", nil)
 }
 
-// ProcessSubtaskRequestedTools says "Requested tools · {count}"
-// in the language the app shows.
-func ProcessSubtaskRequestedTools(count string) string {
-	return In(i18n.Locale()).ProcessSubtaskRequestedTools(count)
-}
-
-// ProcessSubtaskRequestedTools says "Requested tools · {count}"
-// in the language of msgs.
-func (msgs Messages) ProcessSubtaskRequestedTools(count string) string {
-	return Catalog.Format(msgs.locale, "processSubtaskRequestedTools", map[string]any{"count": count})
-}
-
 // ProcessSkillStart says "Start skill verification"
 // in the language the app shows.
 func ProcessSkillStart() string { return In(i18n.Locale()).ProcessSkillStart() }
@@ -3332,6 +3320,16 @@ func (msgs Messages) ProcessDetailURL() string {
 	return Catalog.Format(msgs.locale, "processDetailURL", nil)
 }
 
+// ProcessMCPParamCount says "{count} parameters"
+// in the language the app shows.
+func ProcessMCPParamCount(count string) string { return In(i18n.Locale()).ProcessMCPParamCount(count) }
+
+// ProcessMCPParamCount says "{count} parameters"
+// in the language of msgs.
+func (msgs Messages) ProcessMCPParamCount(count string) string {
+	return Catalog.Format(msgs.locale, "processMCPParamCount", map[string]any{"count": count})
+}
+
 // ProcessDetailParams says "Parameters"
 // in the language the app shows.
 func ProcessDetailParams() string { return In(i18n.Locale()).ProcessDetailParams() }
@@ -3340,16 +3338,6 @@ func ProcessDetailParams() string { return In(i18n.Locale()).ProcessDetailParams
 // in the language of msgs.
 func (msgs Messages) ProcessDetailParams() string {
 	return Catalog.Format(msgs.locale, "processDetailParams", nil)
-}
-
-// ProcessDetailNoExtra says "No more detail"
-// in the language the app shows.
-func ProcessDetailNoExtra() string { return In(i18n.Locale()).ProcessDetailNoExtra() }
-
-// ProcessDetailNoExtra says "No more detail"
-// in the language of msgs.
-func (msgs Messages) ProcessDetailNoExtra() string {
-	return Catalog.Format(msgs.locale, "processDetailNoExtra", nil)
 }
 
 // ProcessDetailAll says "All"
@@ -3648,6 +3636,26 @@ func ToastClose() string { return In(i18n.Locale()).ToastClose() }
 // in the language of msgs.
 func (msgs Messages) ToastClose() string {
 	return Catalog.Format(msgs.locale, "toastClose", nil)
+}
+
+// ActionExpandError says "Show error details"
+// in the language the app shows.
+func ActionExpandError() string { return In(i18n.Locale()).ActionExpandError() }
+
+// ActionExpandError says "Show error details"
+// in the language of msgs.
+func (msgs Messages) ActionExpandError() string {
+	return Catalog.Format(msgs.locale, "actionExpandError", nil)
+}
+
+// ActionCollapseError says "Hide error details"
+// in the language the app shows.
+func ActionCollapseError() string { return In(i18n.Locale()).ActionCollapseError() }
+
+// ActionCollapseError says "Hide error details"
+// in the language of msgs.
+func (msgs Messages) ActionCollapseError() string {
+	return Catalog.Format(msgs.locale, "actionCollapseError", nil)
 }
 
 // ActionChatMore says "More chat actions"

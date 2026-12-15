@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/alanchenchen/suna-app/internal/timeline"
@@ -69,7 +70,8 @@ func compactToolLine(c *ui.Context, theme Theme, msg locales.Messages, tool *tim
 				FontSize(hintFontSize).TextColor(nrgba(ink))
 		}
 		if detail != "" {
-			ui.Text(c, detail).Shrink(0).SingleLine().
+			// 允许收缩：URL 这类长参数不能撑破行宽，超宽时中段省略。
+			ui.Text(c, detail).Shrink(1).MinWidth(0).MaxWidthPercent(40).SingleLine().Ellipsis("…").
 				FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 		}
 		// 用时放在同一行最右：展开不额外加行，也便于横向比较哪步慢。
@@ -89,7 +91,23 @@ func compactToolLine(c *ui.Context, theme Theme, msg locales.Messages, tool *tim
 // compactToolHint 只取分组里最有区分度的一项：范围或标志。
 //
 // 路径在标题里已有，跳过它避免一行出现两种路径表达。
+//
+// MCP 工具的参数是一整段 JSON，放在行上没有区分度又很长，
+// 只给参数个数；要看具体内容就展开那一行。
 func compactToolHint(msg locales.Messages, tool *timeline.Entry) string {
+	if strings.HasPrefix(tool.Tool, "mcp__") {
+		count := 0
+		for name, value := range tool.ToolParams {
+			if value == nil || name == "" {
+				continue
+			}
+			count++
+		}
+		if count > 0 {
+			return msg.ProcessMCPParamCount(strconv.Itoa(count))
+		}
+		return ""
+	}
 	for _, field := range toolDetailFields(msg, tool) {
 		if field.label == msg.ProcessDetailPath() || field.label == msg.ProcessDetailSource() {
 			continue

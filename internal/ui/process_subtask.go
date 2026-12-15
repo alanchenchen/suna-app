@@ -45,7 +45,7 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 		heading.state = ""
 	}
 	// 步数始终给：它比状态更能说明里面还有多少东西可看。
-	heading.title = subtaskTitle(locale, msg, task, len(row.children))
+	heading.title = subtaskTitle(msg, task, len(row.children))
 
 	var details func()
 	if taskFull != "" || model != "" || len(capabilities) > 0 || len(row.children) > 0 {
@@ -78,7 +78,7 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 // subtaskTitle 组合「子任务 · 状态占位 · 步数 · 任务摘要」。
 //
 // 状态由 heading.state 单独排版，这里只放名称、步数与摘要。
-func subtaskTitle(locale string, msg locales.Messages, task string, steps int) string {
+func subtaskTitle(msg locales.Messages, task string, steps int) string {
 	title := msg.ProcessSubtask()
 	if steps > 0 {
 		title += " · " + msg.ProcessSubtaskSteps(strconv.Itoa(steps))
@@ -86,7 +86,6 @@ func subtaskTitle(locale string, msg locales.Messages, task string, steps int) s
 	if task != "" {
 		title += " · " + task
 	}
-	_ = locale
 	return title
 }
 

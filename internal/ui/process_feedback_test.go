@@ -188,6 +188,6 @@ func detailLabels(msg locales.Messages) []string {
 		msg.ProcessDetailPath(), msg.ProcessDetailSource(), msg.ProcessDetailTarget(),
 		msg.ProcessDetailRange(), msg.ProcessDetailMode(), msg.ProcessDetailScope(),
 		msg.ProcessDetailFlags(), msg.ProcessDetailURL(), msg.ProcessDetailParams(),
-		msg.ProcessDetailNoExtra(), msg.ProcessDetailAll(), msg.ProcessDetailWriteMode(),
+		msg.ProcessDetailAll(), msg.ProcessDetailWriteMode(),
 	}
 }

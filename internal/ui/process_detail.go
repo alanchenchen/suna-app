@@ -18,7 +18,7 @@ type toolDetailField struct {
 // toolDetailFields 返回一个工具展开后的详细字段。
 //
 // 主行只放能区分这一行的最少信息，其余都在这里：单工具最多三行，
-// 分组里每个工具一行。没有可展示的参数时给一句话，让展开行为一致。
+// 分组里每个工具一行。无参数可展时返回 nil，不画空展开。
 func toolDetailFields(msg locales.Messages, tool *timeline.Entry) []toolDetailField {
 	var out []toolDetailField
 	add := func(label, value string, mono bool) {
