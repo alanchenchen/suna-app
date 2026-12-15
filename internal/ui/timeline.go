@@ -74,7 +74,12 @@ func NewTimelineView() *TimelineView {
 
 func (v *TimelineView) SetCWD(cwd func() string) {
 	v.cwd = cwd
-	onLink, menu := mdLinkOptions(func() string { return v.locale }, cwd)
+	onLink, menu := mdLinkOptions(func() string { return v.locale }, cwd, func(target string) {
+		// 设了 OnLink 后 MyGo 不再自己滚锚点，把目标写回 Options 并递版本号，
+		// 同一标题再点一次也能重新滚。
+		v.md.Anchor = target
+		v.md.AnchorVersion++
+	})
 	v.md.OnLink, v.md.LinkMenu = onLink, menu
 }
 

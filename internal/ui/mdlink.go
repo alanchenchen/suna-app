@@ -97,13 +97,23 @@ func fileURLPath(u *url.URL) string {
 // 只处理点击与右键菜单：链接的配色、图标交给 MyGo 默认值，
 // 避免在正文里制造第二套视觉语言。locale 与 cwd 都在菜单弹出时
 // 才读，因为菜单回调拿不到 ui.Context。
-func mdLinkOptions(locale func() string, cwd func() string) (onLink func(string), menu func(*ui.Menu, string)) {
+//
+// anchor 接收 #heading 目标：设了 OnLink 后 MyGo 不再自己滚锚点，
+// 要由调用方把目标写回 Options.Anchor。
+func mdLinkOptions(locale func() string, cwd func() string, anchor func(string)) (onLink func(string), menu func(*ui.Menu, string)) {
 	onLink = func(target string) {
+		if strings.HasPrefix(strings.TrimSpace(target), "#") {
+			if anchor != nil {
+				anchor(target)
+			}
+			return
+		}
 		link := resolveMDLink(target, cwd())
 		switch {
 		case link.external != "":
-			// Shell.OpenPath 在 macOS 走 NSWorkspace.openURL，http(s) 也能开。
-			_ = mygo.Shell.OpenPath(link.external)
+			// 必须用 OpenExternal：OpenPath 走 fileURLWithPath，
+			// 会把 https 当成文件路径，静默失败。
+			_ = mygo.Shell.OpenExternal(link.external)
 		case link.path != "":
 			// 不存在的路径不打开：点了没反应比打开一个错误位置更安全。
 			if _, err := os.Stat(link.path); err == nil {
@@ -114,16 +124,20 @@ func mdLinkOptions(locale func() string, cwd func() string) (onLink func(string)
 	menu = func(m *ui.Menu, target string) {
 		msg := locales.In(locale())
 		link := resolveMDLink(target, cwd())
-		if link.path == "" {
+		if link.path != "" {
+			if m.Item(msg.MdLinkReveal()).Chosen() {
+				if _, err := os.Stat(link.path); err == nil {
+					mygo.Shell.ShowItemInFolder(link.path)
+				}
+			}
+			if m.Item(msg.MdLinkCopyPath()).Chosen() {
+				mygo.Clipboard.WriteText(link.path)
+			}
 			return
 		}
-		if m.Item(msg.MdLinkReveal()).Chosen() {
-			if _, err := os.Stat(link.path); err == nil {
-				mygo.Shell.ShowItemInFolder(link.path)
-			}
-		}
-		if m.Item(msg.MdLinkCopyPath()).Chosen() {
-			mygo.Clipboard.WriteText(link.path)
+		// 外链与未知协议：至少能复制原始地址，不留空菜单。
+		if m.Item(msg.MdLinkCopyURL()).Chosen() {
+			mygo.Clipboard.WriteText(target)
 		}
 	}
 	return onLink, menu
