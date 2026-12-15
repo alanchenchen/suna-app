@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/app"
@@ -140,6 +141,17 @@ func modelDiagnostic(msg locales.Messages, err *protocol.ModelError) string {
 	return reason + " (" + status + ")"
 }
 
+// providerDetail 返回 provider 给出的错误原文。
+//
+// 分类文案只说下一步做什么；原文才说明真正的原因（参数错、模型名不存在、余额不足）。
+// 只别掉换行和连续空白：控制字符会让渲染错乱，其余原样保留。
+func providerDetail(err *protocol.ModelError) string {
+	if err == nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(err.Message), " ")
+}
+
 func failedRunHeadline(msg locales.Messages, run *timeline.Run, canResume bool) string {
 	if run.RunError != nil {
 		switch run.RunError.Kind {
@@ -185,6 +197,10 @@ func failedRunStatus(c *ui.Context, theme Theme, run *timeline.Run, blocked, pen
 		if detail := modelDiagnostic(msg, run.Error); detail != "" {
 			runNoticeDetail(c, theme, detail)
 		}
+		// provider 原文放在最后：分类文案先给怎么做，原文再说到底为什么。
+		if detail := providerDetail(run.Error); detail != "" {
+			runNoticeProviderDetail(c, theme, msg, detail)
+		}
 		if resume != nil {
 			runNoticeDetail(c, theme, msg.RunResumeHint())
 		}
@@ -205,6 +221,37 @@ func runNotice(c *ui.Context, theme Theme, icon *ui.SVG, failed bool, content fu
 
 func runNoticeDetail(c *ui.Context, theme Theme, text string) {
 	ui.Text(c, text).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+}
+
+// runNoticeProviderDetail 展示 provider 原文。
+//
+// 默认只给两行，超出时给一个展开入口：原文可达数百字，
+// 不限制会把后续消息挤出视口，但直接截掉又可能丢掉真正的错误。
+func runNoticeProviderDetail(c *ui.Context, theme Theme, msg locales.Messages, text string) {
+	root := ui.Column(c).FillWidth().Gap(2)
+	open := ui.Local(root, "provider-detail", func() bool { return false })
+	root.Children(func() {
+		line := ui.Text(c, text).Selectable().FillWidth().FontSize(hintFontSize).
+			TextColor(nrgba(theme.TextMuted))
+		if !*open {
+			line.MaxLines(2).Ellipsis("…")
+		}
+		if !line.Truncated() || *open {
+			if *open {
+				ui.Row(c).FillWidth().Justify(ui.Start).Children(func() {
+					if quietTextAction(c, theme, msg.ActionCollapseError(), true).Clicked() {
+						*open = false
+					}
+				})
+			}
+			return
+		}
+		ui.Row(c).FillWidth().Justify(ui.Start).Children(func() {
+			if quietTextAction(c, theme, msg.ActionExpandError(), true).Clicked() {
+				*open = true
+			}
+		})
+	})
 }
 
 func (s *Screen) resumePending() bool {

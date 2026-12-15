@@ -85,17 +85,46 @@ func TestRetryStatusRefreshesCountdownWithoutEvents(t *testing.T) {
 	}
 }
 
-func TestFailureUsesOnlySafeDiagnostics(t *testing.T) {
+func TestFailureShowsReasonAndProviderDetail(t *testing.T) {
 	msg := locales.In("en")
 	run := &timeline.Run{
 		State: protocol.AgentRunFailed,
-		Error: &protocol.ModelError{Kind: protocol.ModelErrorHTTP, StatusCode: 401, Message: "example-provider <API_KEY>"},
+		Error: &protocol.ModelError{Kind: protocol.ModelErrorHTTP, StatusCode: 401,
+			Message: "Incorrect API key provided: sk-example"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { failedRunStatus(c, LightTheme(), run, false, false, nil) }, 620, 130)
+	tt := ui.NewTester(func(c *ui.Context) { failedRunStatus(c, LightTheme(), run, false, false, nil) }, 620, 200)
 	tt.SetLocale("en")
-	if !tt.HasText(msg.RunFailureCheckCredentials()) || !tt.HasText(msg.RunReasonAuth()+" ("+msg.RunReasonHTTP("401")+")") ||
-		strings.Contains(strings.Join(tt.Texts(), " "), "<API_KEY>") {
-		t.Fatalf("unexpected failure rendering: %q", tt.Texts())
+	// 分类文案给下一步，provider 原文给具体原因，两者都要在。
+	if !tt.HasText(msg.RunFailureCheckCredentials()) || !tt.HasText(msg.RunReasonAuth()+" ("+msg.RunReasonHTTP("401")+")") {
+		t.Fatalf("missing classified reason: %q", tt.Texts())
+	}
+	if !tt.HasText("Incorrect API key provided: sk-example") {
+		t.Fatalf("missing provider detail: %q", tt.Texts())
+	}
+}
+
+// 长原文默认只占两行，展开后才看全文。
+func TestFailureDetailCollapsesLongProviderMessage(t *testing.T) {
+	msg := locales.In("en")
+	long := strings.Repeat("upstream said this request was malformed. ", 12)
+	run := &timeline.Run{State: protocol.AgentRunFailed,
+		Error: &protocol.ModelError{Kind: protocol.ModelErrorHTTP, StatusCode: 400, Message: long}}
+	tt := ui.NewTester(func(c *ui.Context) { failedRunStatus(c, LightTheme(), run, false, false, nil) }, 620, 240)
+	tt.SetLocale("en")
+	for i := 0; i < 3; i++ {
+		tt.Frame()
+	}
+	if !tt.HasText(msg.ActionExpandError()) {
+		t.Fatalf("no expand control for a long message: %q", tt.Texts())
+	}
+	if err := tt.Click(msg.ActionExpandError()); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		tt.Frame()
+	}
+	if !tt.HasText(msg.ActionCollapseError()) {
+		t.Fatalf("no collapse control after expanding: %q", tt.Texts())
 	}
 }
 
