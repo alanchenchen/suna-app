@@ -221,7 +221,7 @@ func TestSessionModelDraftMenuParksAndRetriesPartialCreate(t *testing.T) {
 		t.Fatal("model selection was lost when restoring the staged draft")
 	}
 	noSessionModelRequest(t, requests)
-	clickSessionModel(t, tester, "example-draft", locales.ModelDefault())
+	clickSessionModel(t, tester, "example-draft", "example-default")
 	if !tester.HasText("example-default") {
 		t.Fatal("resetting selection did not return to the Runtime's default")
 	}

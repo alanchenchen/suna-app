@@ -317,19 +317,14 @@ func (s *Screen) modelButton(c *ui.Context, theme Theme) {
 			}
 		}
 	}
-	followDefault := draft && composer.createdSessionID == "" && s.newChatModelRef == ""
+	// 新会话也直接选中默认模型：单独列一项「默认」让人以为是第三种选择，
+	// 而默认只是一个已有模型。
 	button := dropdownAction(c, theme, value, !composer.busy() && canSwitch, theme.TextMuted).MaxWidthPercent(50).
 		Label(label).Description(reasoning).Tooltip(tooltip)
 	button.PopoverMenuButton(func(m *ui.Menu) {
-		if draft && composer.createdSessionID == "" {
-			if m.Item(locales.ModelDefault()).Radio(followDefault).Chosen() {
-				s.switchModel("")
-			}
-			m.Separator()
-		}
 		for _, model := range models {
 			ref := model.Ref()
-			selected := !followDefault && ref == current
+			selected := ref == current
 			// 单选标记在浅色主题下只有 4px 圆点，选中与否几乎看不出。
 			// 改用对勾（描边更重），provider 降为副标题。
 			entry := m.Item(shortModelRef(ref)).ID(ref).Subtitle(model.Provider).Checked(selected)
