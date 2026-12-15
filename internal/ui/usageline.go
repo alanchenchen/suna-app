@@ -86,7 +86,7 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 				// 关心成本的人先看速度与计费量：输入是三次请求实际计费的
 				// 总和（不是上下文大小），缓存命中紧挨着它，一眼看出省了多少。
 				if speed := u.TurnSpeed(); speed > 0 {
-					usageDetail(c, theme, msg.UsageSpeed(), fmt.Sprintf("%.0f t/s", speed))
+					usageDetail(c, theme, msg.UsageSpeed(), msg.UsageTokenPerSecond(fmt.Sprintf("%.0f", speed)))
 				}
 				usageDetail(c, theme, msg.UsageInput(), turnInputLabel(msg, u))
 				usageDetail(c, theme, msg.UsageOutput(), formatTokens(u.TurnOutputTokens))
