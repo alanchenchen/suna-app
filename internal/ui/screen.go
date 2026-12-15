@@ -126,9 +126,10 @@ func (s *Screen) View(c *ui.Context) {
 		s.tl.viewer.close()
 	}
 	// 清空后可能直接进入空稿，没有下一次列表构建来释放旧历史。
-	if s.chatScroll.sessionID != s.app.CurrentSessionID() && s.tl.historySource != nil {
+	if s.chatScroll.sessionID != s.app.CurrentSessionID() {
 		s.tl.resetHistory()
-		s.chatScroll = chatScroll{}
+		// 带上 FollowEnd：空值会让新会话停在顶部，用户以为消息没加载。
+		s.chatScroll = chatScroll{list: ui.ListState{FollowEnd: true}}
 	}
 	theme := s.theme
 	root := ui.Column(c).Fill().Background(nrgba(theme.Background))
