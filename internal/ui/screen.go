@@ -389,7 +389,8 @@ func (s *Screen) body(c *ui.Context, theme Theme) {
 			return
 		}
 		padding := s.contentPadding(c)
-		s.chatScroll.view(c, theme, padding, s.app.CurrentSessionID(), s.tl, tl, tail)
+		width, _ := c.Size()
+		s.chatScroll.view(c, theme, padding, width-s.sidebarExtent, s.app.CurrentSessionID(), s.tl, tl, tail)
 		ui.Column(c).FillWidth().Shrink(0).Padding(4, 0, 16, 0).Children(func() {
 			s.composerDock(c, theme, false, padding)
 		})

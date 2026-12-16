@@ -14,6 +14,9 @@ type chatScroll struct {
 	// pendingFollow 在切换会话后置位，直到列表真的报告到底才清。
 	// 首帧还没量出行高，AtEnd 不可信；只请求一次容易被丢掉。
 	pendingFollow bool
+	// contentWidth 是上一帧的内容宽度（窗口宽减侧栏）。
+	// 宽度变化时列表会清空行高重排，偏移被夹紧后会被误判成用户上滚。
+	contentWidth float32
 }
 
 // 同一会话从新建草稿返回时节点可能复用，明确请求末尾而不是只置 FollowEnd。
@@ -22,7 +25,7 @@ func (s *chatScroll) resumeAtEnd() {
 	s.list.ScrollToEnd()
 }
 
-func (s *chatScroll) view(c *ui.Context, theme Theme, padding float32, sessionID string, v *TimelineView, source *timeline.Timeline, tail func(*ui.Context)) {
+func (s *chatScroll) view(c *ui.Context, theme Theme, padding, width float32, sessionID string, v *TimelineView, source *timeline.Timeline, tail func(*ui.Context)) {
 	if !s.list.FollowEnd || s.sessionID != sessionID {
 		*s = chatScroll{sessionID: sessionID, list: ui.ListState{FollowEnd: true}}
 		v.resetHistory()
@@ -34,7 +37,12 @@ func (s *chatScroll) view(c *ui.Context, theme Theme, padding float32, sessionID
 		} else {
 			s.list.ScrollToEnd()
 		}
+	} else if s.contentWidth != 0 && s.contentWidth != width && s.list.AtEnd() {
+		// 窗口或侧栏宽度变化：列表清空行高重排，偏移被夹紧后会被误判成用户上滚。
+		// 上一帧还在底部就继续贴底，别让内容停在半路。
+		s.resumeAtEnd()
 	}
+	s.contentWidth = width
 
 	ui.Column(c).Grow(1).FillWidth().Children(func() {
 		v.viewHistory(c, theme, padding, sessionID, &s.list, &s.position, source, tail)
