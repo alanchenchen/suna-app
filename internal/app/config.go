@@ -66,6 +66,8 @@ func (a *App) SaveModel(ctx context.Context, hello *protocol.HelloResult, before
 	for _, saved := range config.Models {
 		if saved.Ref() == ref && (!makeDefault || config.ActiveModel == ref) &&
 			(model.Reasoning == nil || sameReasoning(model.Reasoning, saved.Reasoning)) &&
+			// 填了温度却未被回读，说明 Runtime 不认识这个字段；不当作保存成功。
+			(model.Temperature == nil || sameTemperature(model.Temperature, saved.Temperature)) &&
 			matchesModelList(model.Strengths, saved.Strengths) && matchesModelList(model.SubtaskFor, saved.SubtaskFor) {
 			return nil
 		}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -13,6 +14,10 @@ import (
 
 // ErrModelConfigChanged 表示 Runtime 最新配置与用户看到的快照不一致。
 var ErrModelConfigChanged = errors.New("model configuration changed")
+
+// ErrTemperatureUnsupported 表示 Runtime 没有保存 temperature。
+// 旧版 Runtime 会静默忽略未知字段，保存后不回读就会伪装成成功。
+var ErrTemperatureUnsupported = errors.New("runtime does not store temperature")
 
 // ModelByRef 按完整引用查找模型；模型 ID 本身也可能包含斜杠。
 func ModelByRef(config *protocol.ConfigParams, ref string) (protocol.ConfigModel, bool) {
@@ -51,14 +56,31 @@ func SameModelProvider(before, current *protocol.ConfigParams, provider string) 
 // Protocol 与 AuthMode 用指针：改协议时要把 auth_mode 显式清空，
 // 而 omitempty 下空串发不出去。
 type ModelEdit struct {
-	Protocol        *string         `json:"protocol,omitempty"`
-	AuthMode        *string         `json:"auth_mode,omitempty"`
-	BaseURL         *string         `json:"base_url,omitempty"`
-	ContextWindow   int             `json:"context_window,omitempty"`
-	MaxOutputTokens int             `json:"max_output_tokens,omitempty"`
-	Reasoning       *map[string]any `json:"reasoning,omitempty"`
-	Strengths       *[]string       `json:"strengths,omitempty"`
-	SubtaskFor      *[]string       `json:"subtask_for,omitempty"`
+	Protocol        *string `json:"protocol,omitempty"`
+	AuthMode        *string `json:"auth_mode,omitempty"`
+	BaseURL         *string `json:"base_url,omitempty"`
+	ContextWindow   int     `json:"context_window,omitempty"`
+	MaxOutputTokens int     `json:"max_output_tokens,omitempty"`
+	// Temperature 为 nil 时不发送（保持原值）；指向 nil 值表示显式 null 清空。
+	Temperature *NullableFloat  `json:"temperature,omitempty"`
+	Reasoning   *map[string]any `json:"reasoning,omitempty"`
+	Strengths   *[]string       `json:"strengths,omitempty"`
+	SubtaskFor  *[]string       `json:"subtask_for,omitempty"`
+}
+
+// NullableFloat 让字段既能被 omitempty 省略，也能显式序列化为 null。
+//
+// 协议用字段 presence 区分「保持原值」与「清空」，而 float64 的零值本身是
+// 合法温度，指针又表达不了「清空」。
+type NullableFloat struct {
+	Value *float64
+}
+
+func (n NullableFloat) MarshalJSON() ([]byte, error) {
+	if n.Value == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(*n.Value)
 }
 
 // EditModel 以 ref 更新指定模型，不回写身份或认证模式以外的元数据。
@@ -81,7 +103,14 @@ func (a *App) EditModel(ctx context.Context, hello *protocol.HelloResult, before
 		return err
 	}
 	model, exists := ModelByRef(config, ref)
-	if !exists || edit.ContextWindow != 0 && model.ContextWindow != edit.ContextWindow ||
+	if !exists {
+		return fmt.Errorf("runtime did not confirm the requested model edit")
+	}
+	// 填了温度却没有存下来，说明 Runtime 不认识这个字段。
+	if edit.Temperature != nil && !sameTemperature(edit.Temperature.Value, model.Temperature) {
+		return ErrTemperatureUnsupported
+	}
+	if edit.ContextWindow != 0 && model.ContextWindow != edit.ContextWindow ||
 		edit.MaxOutputTokens != 0 && model.MaxOutputTokens != edit.MaxOutputTokens ||
 		edit.Reasoning != nil && !sameReasoning(*edit.Reasoning, model.Reasoning) ||
 		edit.Protocol != nil && model.Protocol != *edit.Protocol ||
@@ -96,6 +125,14 @@ func (a *App) EditModel(ctx context.Context, hello *protocol.HelloResult, before
 
 func matchesModelList(want *[]string, got []string) bool {
 	return want == nil || slices.Equal(*want, got)
+}
+
+// sameTemperature 把「未配置」与任意数值视为两个不同状态。
+func sameTemperature(want, got *float64) bool {
+	if want == nil || got == nil {
+		return want == nil && got == nil
+	}
+	return *want == *got
 }
 
 func sameReasoning(want, got map[string]any) bool {

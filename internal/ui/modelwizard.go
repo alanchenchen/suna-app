@@ -66,16 +66,18 @@ type ModelWizard struct {
 	modelID            string
 	contextWindow      string
 	maxOutput          string
-	reasoning          reasoningDraft
-	makeDefault        bool
-	discovered         []string
-	discoveryMessage   string
-	discoveryFailed    bool
-	discoveryStarted   bool
-	discovering        bool
-	subtask            modelSubtaskFields
-	directModel        bool
-	editing            protocol.ConfigModel
+	// temperature 为空表示不发送该字段，由 Runtime 决定默认值。
+	temperature      string
+	reasoning        reasoningDraft
+	makeDefault      bool
+	discovered       []string
+	discoveryMessage string
+	discoveryFailed  bool
+	discoveryStarted bool
+	discovering      bool
+	subtask          modelSubtaskFields
+	directModel      bool
+	editing          protocol.ConfigModel
 }
 
 func NewModelWizard(a *app.App) *ModelWizard {
@@ -236,6 +238,7 @@ func (w *ModelWizard) startLockedIntent() {
 			w.subtask = modelSubtaskFrom(model)
 			w.providerID, w.modelID, w.protocol, w.baseURL = model.Provider, model.Model, model.Protocol, model.BaseURL
 			w.contextWindow, w.maxOutput = strconv.Itoa(model.ContextWindow), strconv.Itoa(model.MaxOutputTokens)
+			w.temperature = formatTemperature(model.Temperature)
 		})
 		return
 	}
@@ -293,6 +296,7 @@ func (w *ModelWizard) selectProvider(provider wizardProvider) {
 			w.protocol, w.baseURL = saved.Protocol, saved.BaseURL
 		}
 		w.apiKey, w.modelID, w.contextWindow, w.maxOutput = "", "", "", ""
+		w.temperature = ""
 		w.reasoning, w.makeDefault, w.step = reasoningDraft{}, false, 1
 		w.subtask = modelSubtaskFields{}
 		w.directModel = saved.HasAPIKey && w.credentialProvider != "" && !w.customProvider()
@@ -384,6 +388,7 @@ func (w *ModelWizard) syncCredentialProvider() {
 	}
 	w.credentialProvider, w.apiKey, w.err = id, "", ""
 	w.modelID, w.contextWindow, w.maxOutput = "", "", ""
+	w.temperature = ""
 	w.reasoning, w.makeDefault = reasoningDraft{}, false
 	w.subtask = modelSubtaskFields{}
 	if saved, ok := w.savedProvider(id); ok {
@@ -485,6 +490,7 @@ func (w *ModelWizard) pickModel(c *ui.Context) {
 			}
 			w.input(c, locales.ModelContextWindow(), &w.contextWindow, "")
 			w.input(c, locales.ModelMaxOutput(), &w.maxOutput, "")
+			w.input(c, locales.ModelTemperature(), &w.temperature, locales.ModelTemperaturePlaceholder())
 			w.reasoningPicker(c)
 			w.subtask.view(c, w.theme, w.config)
 			if editing {

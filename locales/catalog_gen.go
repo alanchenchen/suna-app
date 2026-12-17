@@ -2004,6 +2004,46 @@ func (msgs Messages) ModelMaxOutput() string {
 	return Catalog.Format(msgs.locale, "modelMaxOutput", nil)
 }
 
+// ModelTemperature says "Temperature (optional)"
+// in the language the app shows.
+func ModelTemperature() string { return In(i18n.Locale()).ModelTemperature() }
+
+// ModelTemperature says "Temperature (optional)"
+// in the language of msgs.
+func (msgs Messages) ModelTemperature() string {
+	return Catalog.Format(msgs.locale, "modelTemperature", nil)
+}
+
+// ModelTemperaturePlaceholder says "Model default"
+// in the language the app shows.
+func ModelTemperaturePlaceholder() string { return In(i18n.Locale()).ModelTemperaturePlaceholder() }
+
+// ModelTemperaturePlaceholder says "Model default"
+// in the language of msgs.
+func (msgs Messages) ModelTemperaturePlaceholder() string {
+	return Catalog.Format(msgs.locale, "modelTemperaturePlaceholder", nil)
+}
+
+// ModelTemperatureInvalid says "Enter a temperature between 0 and 2, or leave it empty to use the model default."
+// in the language the app shows.
+func ModelTemperatureInvalid() string { return In(i18n.Locale()).ModelTemperatureInvalid() }
+
+// ModelTemperatureInvalid says "Enter a temperature between 0 and 2, or leave it empty to use the model default."
+// in the language of msgs.
+func (msgs Messages) ModelTemperatureInvalid() string {
+	return Catalog.Format(msgs.locale, "modelTemperatureInvalid", nil)
+}
+
+// ModelTemperatureUnsupported says "This Runtime version does not store temperature. Update the Runtime and try again."
+// in the language the app shows.
+func ModelTemperatureUnsupported() string { return In(i18n.Locale()).ModelTemperatureUnsupported() }
+
+// ModelTemperatureUnsupported says "This Runtime version does not store temperature. Update the Runtime and try again."
+// in the language of msgs.
+func (msgs Messages) ModelTemperatureUnsupported() string {
+	return Catalog.Format(msgs.locale, "modelTemperatureUnsupported", nil)
+}
+
 // ModelLimitsInvalid says "Enter positive token limits. Maximum output must be smaller than the context window."
 // in the language the app shows.
 func ModelLimitsInvalid() string { return In(i18n.Locale()).ModelLimitsInvalid() }
@@ -3134,6 +3174,16 @@ func UsageOutput() string { return In(i18n.Locale()).UsageOutput() }
 // in the language of msgs.
 func (msgs Messages) UsageOutput() string {
 	return Catalog.Format(msgs.locale, "usageOutput", nil)
+}
+
+// UsageFirstToken says "First token"
+// in the language the app shows.
+func UsageFirstToken() string { return In(i18n.Locale()).UsageFirstToken() }
+
+// UsageFirstToken says "First token"
+// in the language of msgs.
+func (msgs Messages) UsageFirstToken() string {
+	return Catalog.Format(msgs.locale, "usageFirstToken", nil)
 }
 
 // UsageTokenPerSecond says "{rate} tokens/s"

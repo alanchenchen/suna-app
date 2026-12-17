@@ -44,6 +44,11 @@ func (w *ModelWizard) save() {
 		w.err = locales.ModelLimitsInvalid()
 		return
 	}
+	temperature, temperatureErr := parseTemperature(w.temperature)
+	if temperatureErr != nil {
+		w.err = locales.ModelTemperatureInvalid()
+		return
+	}
 	strengths, subtaskFor, valid := w.subtask.changes(w.editing)
 	if !valid {
 		w.err = locales.ModelSubtaskPatternsRequired()
@@ -72,6 +77,9 @@ func (w *ModelWizard) save() {
 			}
 			edit.Reasoning = &params
 		}
+		if !sameTemperatureInput(temperature, before.Temperature) {
+			edit.Temperature = &temperature
+		}
 		if w.protocol != before.Protocol {
 			protocol := w.protocol
 			edit.Protocol = &protocol
@@ -88,7 +96,7 @@ func (w *ModelWizard) save() {
 		model := protocol.ConfigModelInput{
 			Provider: provider, Model: id, Protocol: w.protocol, AuthMode: saved.AuthMode,
 			BaseURL: strings.TrimSpace(w.baseURL), ContextWindow: contextWindow, MaxOutputTokens: maxOutput,
-			Reasoning: params, Strengths: strengths, SubtaskFor: subtaskFor,
+			Temperature: temperature.Value, Reasoning: params, Strengths: strengths, SubtaskFor: subtaskFor,
 		}
 		makeDefault, before := w.makeDefault, w.config
 		write = func(ctx context.Context) error { return a.SaveModel(ctx, hello, before, model, key, makeDefault) }
@@ -98,6 +106,10 @@ func (w *ModelWizard) save() {
 		return func() {
 			if errors.Is(err, app.ErrModelConfigChanged) {
 				w.err = locales.ModelConfigChanged()
+				return
+			}
+			if errors.Is(err, app.ErrTemperatureUnsupported) {
+				w.err = locales.ModelTemperatureUnsupported()
 				return
 			}
 			if err != nil {
