@@ -137,10 +137,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Test
-        run: |
-          go vet ./...
-          go test ./...
+      # 不重跑 vet/test：verify-ci 已确认同一 commit 的 ci 通过，而 ci 在
+      # macOS 与 Windows 上都跑过同样的命令。这里重跑只会把发版拖慢一倍。
 
       # 版本与更新说明都在仓库里：CI 不改写任何文件，只校验 tag 与它们一致。
       - name: Check version and notes
