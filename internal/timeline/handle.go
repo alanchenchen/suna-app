@@ -71,15 +71,12 @@ func (t *Timeline) handleUsage(data []byte) {
 	}
 	retried := false
 	if t.run != nil {
-		retried = t.run.Attempt > 1
+		retried = t.run.Retried
 	}
 	prev := t.usage
 	t.usage = Usage{
-		InputTokens:      params.InputTokens,
-		OutputTokens:     params.OutputTokens,
 		ContextTokens:    params.ContextTokens,
 		ContextWindow:    params.ContextWindow,
-		DurationMs:       params.DurationMs,
 		TurnRunID:        runID,
 		TurnInputTokens:  params.InputTokens,
 		TurnOutputTokens: params.OutputTokens,
@@ -91,8 +88,6 @@ func (t *Timeline) handleUsage(data []byte) {
 	// 缺字段当 0 计：Runtime 的 cache_read_tokens 带 omitempty，
 	// 未命中时根本不发，不能当成“不可信”而丢掉整轮命中率。
 	if params.CacheReadTokens != nil && *params.CacheReadTokens >= 0 && *params.CacheReadTokens <= params.InputTokens {
-		t.usage.CacheReadKnown = true
-		t.usage.CacheReadTokens = *params.CacheReadTokens
 		t.usage.TurnCacheRead = *params.CacheReadTokens
 	}
 	if runID != "" && prev.TurnRunID == runID {

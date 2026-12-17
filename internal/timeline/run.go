@@ -120,6 +120,9 @@ func (t *Timeline) handleRun(data []byte) {
 		next.RetryReceivedAt = now
 	}
 	next.Attempt, next.DelayMs, next.ElapsedMs, next.BudgetMs = p.Attempt, p.DelayMs, p.ElapsedMs, p.BudgetMs
+	if p.State == protocol.AgentRunRetrying {
+		next.Retried = true
+	}
 	stage := next.Stage
 	switch p.State {
 	case protocol.AgentRunDone, protocol.AgentRunFailed, protocol.AgentRunCancelled:

@@ -144,6 +144,9 @@ type Run struct {
 	ElapsedMs       int64
 	BudgetMs        int64
 	RetryReceivedAt time.Time // 仅在实时收到重试延迟时记录；attach 快照不补造起点。
+	// Retried 是本轮是否进过重试。不能从 Attempt 推断：Runtime 只在 retrying
+	// 事件带 attempt，恢复后的 running 会把它覆盖回 0。
+	Retried bool
 
 	StartedAt time.Time // 首次观察到带 run ID 的 live running 的时间；从快照恢复时未知。
 }
@@ -161,14 +164,12 @@ func (r *Run) Active() bool {
 }
 
 // Usage 是最近一次用量统计。
+//
+// 只保留界面与聚合真正要用的字段：单次请求的 token 明细不单独存，
+// 本轮累计已经覆盖了所有展示需求。
 type Usage struct {
-	InputTokens     int
-	OutputTokens    int
-	CacheReadTokens int
-	CacheReadKnown  bool
-	ContextTokens   int
-	ContextWindow   int
-	DurationMs      int64
+	ContextTokens int
+	ContextWindow int
 
 	// 本轮累计：跨同一 run 的多次模型请求。
 	//
@@ -179,12 +180,24 @@ type Usage struct {
 	TurnOutputTokens int
 	TurnCacheRead    int
 	TurnDurationMs   int64
-	// TurnFirstTokenMs 是本轮各次请求首 token 耗时的合计；0 表示未上报。
+	// TurnFirstTokenMs 是本轮各次请求首 token 耗时的合计，配上 TurnRequests
+	// 才能算单次平均；单独展示合计没有意义。
 	TurnFirstTokenMs int64
 	TurnRequests     int
 	// TurnRetried 表示本轮有过重试。重试等待也计入 Duration，
 	// 速度会被拉低到不可信，宁可不显示。
 	TurnRetried bool
+}
+
+// TurnFirstToken 是本轮的单次请求首 token 平均耗时。
+//
+// 首 token 是每次请求各自的指标，直接相加只会随着请求数变大，
+// 所以这里除请求数，给读者一个能横向比较的值。
+func (u Usage) TurnFirstToken() time.Duration {
+	if u.TurnFirstTokenMs <= 0 || u.TurnRequests <= 0 {
+		return 0
+	}
+	return time.Duration(u.TurnFirstTokenMs/int64(u.TurnRequests)) * time.Millisecond
 }
 
 // TurnSpeed 是本轮的生成速度：总输出 / 首 token 之后的解码时间。

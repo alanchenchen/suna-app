@@ -48,7 +48,7 @@ func TestV0323StreamingOrder(t *testing.T) {
 	push("agent.delta", `{"session_id":"s1","kind":"assistant","content":"I'll look."}`)
 	requireStage(t, tl, StageReplying)
 	push("agent.usage", `{"session_id":"s1","duration_ms":1234}`)
-	if !tl.Entries()[2].Streaming || tl.LatestUsage().DurationMs != 1234 {
+	if !tl.Entries()[2].Streaming || tl.LatestUsage().TurnDurationMs != 1234 {
 		t.Fatal("usage should be recorded separately without ending the stream")
 	}
 	push("agent.tool_start", `{"session_id":"s1","id":"t1","tool":"readfile","params":{}}`)
