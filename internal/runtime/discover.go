@@ -130,6 +130,9 @@ func Launch(ctx context.Context, binary string) (ServeResult, error) {
 	command := exec.CommandContext(ctx, binary, "serve", "--json")
 	// 从用户主目录启动，避免 daemon 继承 App 的工作目录作为默认 workspace。
 	command.Dir = neutralDir()
+	// 隐藏 Windows 为控制台子进程新建的终端窗口：App 本身没有控制台，
+	// 不传这个标志时窗口会一直存在，关掉它还会带停 daemon。
+	command.SysProcAttr = hiddenProcAttr()
 	// 清除 SUNA_RUN_DAEMON：它只用于 Runtime 自己的子进程，泄漏会让
 	// `suna serve` 在前台运行且不输出 JSON。
 	// 同时补全 GUI 启动时缺失的 PATH：daemon 用它启动 MCP 与 exec 工具。

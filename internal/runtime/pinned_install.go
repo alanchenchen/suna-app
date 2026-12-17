@@ -179,6 +179,8 @@ func ReadManagedVersion(ctx context.Context, binary string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "version")
 	cmd.Dir = neutralDir()
+	// 与 Launch 一致：不让控制台子进程在 Windows 上短暂弹出窗口。
+	cmd.SysProcAttr = hiddenProcAttr()
 	cmd.Env = withoutDaemonMode(os.Environ())
 	cmd.WaitDelay = 100 * time.Millisecond // 子进程继承 stdout 时也有界。
 	var output versionOutput
