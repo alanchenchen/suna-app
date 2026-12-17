@@ -131,13 +131,15 @@ func (t *Timeline) handleRun(data []byte) {
 		// 起点与当前时间。两者都没有时不占造耗时行。
 		if prev := t.run; p.RunID != "" && prev != nil && p.RunID == prev.ID {
 			var elapsed time.Duration
+			known := false
 			switch {
 			case p.DurationMs > 0:
-				elapsed = time.Duration(p.DurationMs) * time.Millisecond
+				elapsed, known = time.Duration(p.DurationMs)*time.Millisecond, true
 			case !prev.StartedAt.IsZero() && !now.Before(prev.StartedAt):
-				elapsed = now.Sub(prev.StartedAt)
+				elapsed, known = now.Sub(prev.StartedAt), true
 			}
-			if elapsed > 0 {
+			// 有起点就留一行：Windows 时钟粗糙，极短的一轮差值会正好为 0。
+			if known {
 				t.append(&Entry{ID: "turn-duration:" + p.RunID, Kind: KindTurnDuration, TurnDuration: elapsed})
 			}
 		}
