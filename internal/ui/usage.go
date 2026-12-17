@@ -14,12 +14,7 @@ import (
 // formatTokens 把 token 数格式化成 12k / 200k / 1M。
 //
 // k/M 是 token 计数的通用写法，不随 locale 变化。
-func formatTokens(n int) string { return tokens(n, false) }
-
-// formatTokensPrecise 保留一位小数，用于缓存命中这类需要精度的数字。
-func formatTokensPrecise(n int) string { return tokens(n, true) }
-
-func tokens(n int, precise bool) string {
+func formatTokens(n int) string {
 	switch {
 	case n <= 0:
 		return "0"
@@ -27,7 +22,7 @@ func tokens(n int, precise bool) string {
 		return fmt.Sprintf("%d", n)
 	case n < 1_000_000:
 		value := float64(n) / 1000
-		if precise || value < 10 {
+		if value < 10 {
 			return strings.TrimSuffix(fmt.Sprintf("%.1f", value), ".0") + "k"
 		}
 		return fmt.Sprintf("%.0fk", value)

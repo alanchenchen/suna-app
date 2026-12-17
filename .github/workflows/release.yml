@@ -110,10 +110,15 @@ jobs:
           go-version-file: go.mod
 
       # 测试在这里重跑一遍：build 只依赖本 job 走过的步骤，
-      # 而不是另一个工作流里"应该"跑过的结果。
+      # 而不是另一个工作流里"应该"跑过的结果。staticcheck 也要跑：
+      # go vet 查不出未使用的函数，而删代码时最容易留下这种死函数。
       - name: Test
         run: |
           go vet ./...
+          if ! command -v staticcheck >/dev/null; then
+            go install honnef.co/go/tools/cmd/staticcheck@latest
+          fi
+          "$(go env GOPATH)/bin/staticcheck" ./...
           go test ./...
 
       # 版本与更新说明都在仓库里：CI 不改写任何文件，只校验 tag 与它们一致。
