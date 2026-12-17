@@ -19,6 +19,12 @@ func (s *Screen) composerDock(c *ui.Context, theme Theme, draft bool, padding fl
 		// 主输入框就是回答框。
 		decision = s.card.build(c, theme, tl.Interaction(), s.reply)
 	}
+	// 刚提交过回答、卡片已经随着 resolved 消失：这时没有 decision 可读
+	// answered，靠待清标记把旧答案收掉，否则会被当成下一条消息。
+	if decision == nil && s.composer.pendingClear {
+		s.composer.pendingClear = false
+		s.composer.Clear()
+	}
 	s.composer.ViewWithDrag(c, theme, run, steering, decision, s.windowDragOver, s.submit, s.steer, s.cancel, padding, func() {
 		footer := ui.Column(c).FillWidth().Gap(2).Padding(1, 8, 7, 8)
 		// 决策进行中时底部操作与当前任务无关，但直接隐藏会让卡片高度跳动。

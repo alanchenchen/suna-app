@@ -207,17 +207,27 @@ func failedRunStatus(c *ui.Context, theme Theme, run *timeline.Run, blocked, pen
 	})
 }
 
-// 共用紧凑的状态排版，不在消息末尾另加一张卡片。
+// runNotice 共用紧凑的状态排版，不在消息末尾另加一张卡片。
+//
+// 图标占一个固定行宽的槽：首行文字行高随字号变，直接用固定 margin 推
+// 会在不同字号下偏上或偏下；容器对齐首行后由图标自身居中对齐。
 func runNotice(c *ui.Context, theme Theme, icon *ui.SVG, failed bool, content func()) {
 	ink := theme.TextMuted
 	if failed {
 		ink = theme.Danger
 	}
 	ui.Row(c).FillWidth().Gap(7).AlignItems(ui.Start).Children(func() {
-		ui.Icon(c, icon).Size(16, 16).Shrink(0).Margin(2, 0, 0, 0).Role(ui.RoleNone).TextColor(nrgba(ink))
+		// 与首行文字同高的一条占位行，图标在其中垂直居中。
+		ui.Box(c).Shrink(0).Height(metaFontSize * noticeLineHeight).Width(16).
+			Role(ui.RoleNone).Center().Children(func() {
+			ui.Icon(c, icon).Size(16, 16).Shrink(0).Role(ui.RoleNone).TextColor(nrgba(ink))
+		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(content)
 	})
 }
+
+// noticeLineHeight 是状态提示首行的行高倍数，与正文一致。
+const noticeLineHeight float32 = 1.6
 
 func runNoticeDetail(c *ui.Context, theme Theme, text string) {
 	ui.Text(c, text).FillWidth().FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))

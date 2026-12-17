@@ -388,13 +388,15 @@ func (v *InteractionView) build(c *ui.Context, theme Theme, interaction *timelin
 	focus := actionable && !state.wasActionable
 	state.wasActionable = actionable
 	busy := state.result != nil || state.accepted
-	submit := func(decision, answer string) {
+	submit := func(decision, answer string) bool {
 		if actionable && state.result == nil && !state.accepted {
 			if result := onReply(interaction, decision, answer); result != nil {
 				state.result = result
 				state.err = nil
+				return true
 			}
 		}
+		return false
 	}
 	view := &decisionView{form: form, title: title, busy: busy, answered: state.accepted}
 	view.draw = func() {
@@ -416,7 +418,7 @@ func (v *InteractionView) build(c *ui.Context, theme Theme, interaction *timelin
 	if form == decisionAnswer {
 		view.question = interaction.Question
 		view.focus = focus
-		view.answer = func(text string) { submit("", text) }
+		view.answer = func(text string) bool { return submit("", text) }
 	}
 	view.actions = func() {
 		// 观察者只能看，不给可点的决定。
@@ -464,7 +466,7 @@ func validInteractionReply(current *timeline.Interaction, decision, answer strin
 
 // guard 绘制工具确认卡。公开 tcp-client.md §7 只允许 approve/reject；
 // confirm 是 agent.tool_guard 的等待状态，不是回复，也不能用 reject 取消 run。
-func (v *InteractionView) guard(c *ui.Context, theme Theme, interaction *timeline.Interaction, heading ui.Element, actionable, focus, busy bool, submit func(string, string)) {
+func (v *InteractionView) guard(c *ui.Context, theme Theme, interaction *timeline.Interaction, heading ui.Element, actionable, focus, busy bool, submit func(string, string) bool) {
 	tool := ui.Text(c, interaction.Tool).FontSize(bodyFontSize).Bold().TextColor(nrgba(theme.Text))
 	heading.DescribedBy(tool)
 	if interaction.Reason != "" {
@@ -511,7 +513,7 @@ func (v *InteractionView) guard(c *ui.Context, theme Theme, interaction *timelin
 }
 
 // ask 并列显示预设选项和自由回答；观察者可以读到选项，但没有回复控件。
-func (v *InteractionView) ask(c *ui.Context, theme Theme, interaction *timeline.Interaction, state *decisionDraft, actionable, focus, busy bool, submit func(string, string)) {
+func (v *InteractionView) ask(c *ui.Context, theme Theme, interaction *timeline.Interaction, state *decisionDraft, actionable, focus, busy bool, submit func(string, string) bool) {
 	question := ui.Text(c, interaction.Question).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
 	if actionable && !interaction.AllowCustom {
 		question.TabStop(false)

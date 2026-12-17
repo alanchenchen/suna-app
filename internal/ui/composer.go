@@ -42,7 +42,9 @@ type Composer struct {
 	action       <-chan func()
 	cancellingID string
 	// dragOver 表示有文件悬停在输入区上方。
-	dragOver bool
+	// pendingClear 表示回答已发出、等结果；成功才清空框里的草稿。
+	pendingClear bool
+	dragOver     bool
 	// onResume 是失败后继续 run 的回调，由 Screen 注入。
 	onResume func(runID string)
 	// onSteerRemove 是撤回排队消息的回调，由 Screen 注入。
@@ -157,8 +159,9 @@ type decisionView struct {
 	question string
 	// focus 表示这一帧应把焦点交给输入框。
 	focus bool
-	// answer 提交一次自定义回答；由决策区提供，好让卡片自己显示处理中。
-	answer func(string)
+	// answer 提交一次自定义回答；返回是否真的发出，
+	// 由卡片决定处理中状态，输入框据此决定要不要清空。
+	answer func(string) bool
 	// title 与 busy 挂到整张卡上，供无障碍与测试识别。
 	title string
 	busy  bool
@@ -399,6 +402,12 @@ func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocke
 		input.Focus()
 		c.focus = false
 	}
+	// 回答已被接受就清空。answered 在卡片还在绘制的那几帧生效；
+	// 卡片消失后 pendingClear 兜底，否则旧答案会被当成下一条消息。
+	if decision != nil && decision.answered && c.draft != "" {
+		c.pendingClear = false
+		c.Clear()
+	}
 	if !blocked {
 		input.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || k.Mods != 0 {
@@ -408,7 +417,10 @@ func (c *Composer) input(ctx *ui.Context, theme Theme, run *timeline.Run, blocke
 			// 它可能比下一帧才更新的绑定值更早收到输入法提交的文字。
 			if answering && decision.answer != nil {
 				if answer := strings.TrimSpace(k.Text()); answer != "" {
-					decision.answer(answer)
+					if decision.answer(answer) {
+						// 先标记待清空：结果回来成功才真清，失败要留着重试。
+						c.pendingClear = true
+					}
 				}
 				return true
 			}
@@ -503,7 +515,9 @@ func (c *Composer) actionButton(ctx *ui.Context, theme Theme, run *timeline.Run,
 	btn.OnClick(func() {
 		if decision != nil && decision.form == decisionAnswer && decision.answer != nil {
 			if answer := strings.TrimSpace(c.draft); answer != "" {
-				decision.answer(answer)
+				if decision.answer(answer) {
+					c.pendingClear = true
+				}
 			}
 			return
 		}
