@@ -3196,11 +3196,11 @@ func (msgs Messages) UsageTokenPerSecond(rate string) string {
 	return Catalog.Format(msgs.locale, "usageTokenPerSecond", map[string]any{"rate": rate})
 }
 
-// UsageSpeed says "Output speed"
+// UsageSpeed says "Generation speed"
 // in the language the app shows.
 func UsageSpeed() string { return In(i18n.Locale()).UsageSpeed() }
 
-// UsageSpeed says "Output speed"
+// UsageSpeed says "Generation speed"
 // in the language of msgs.
 func (msgs Messages) UsageSpeed() string {
 	return Catalog.Format(msgs.locale, "usageSpeed", nil)
@@ -4132,16 +4132,6 @@ func UsageContextUnknown() string { return In(i18n.Locale()).UsageContextUnknown
 // in the language of msgs.
 func (msgs Messages) UsageContextUnknown() string {
 	return Catalog.Format(msgs.locale, "usageContextUnknown", nil)
-}
-
-// UsageContextEstimate says "Estimated usage"
-// in the language the app shows.
-func UsageContextEstimate() string { return In(i18n.Locale()).UsageContextEstimate() }
-
-// UsageContextEstimate says "Estimated usage"
-// in the language of msgs.
-func (msgs Messages) UsageContextEstimate() string {
-	return Catalog.Format(msgs.locale, "usageContextEstimate", nil)
 }
 
 // ImageViewerTitle says "Image preview"

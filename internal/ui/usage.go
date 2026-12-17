@@ -35,14 +35,6 @@ func tokens(n int, precise bool) string {
 	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1_000_000), ".0") + "M"
 }
 
-func cacheHitLabel(msg locales.Messages, u timeline.Usage) string {
-	if !u.CacheReadKnown || u.InputTokens <= 0 || u.CacheReadTokens < 0 || u.CacheReadTokens > u.InputTokens {
-		return "—"
-	}
-	percent := 100 * float64(u.CacheReadTokens) / float64(u.InputTokens)
-	return msg.UsageCacheHitValue(cachePercentLabel(percent, u.CacheReadTokens, u.InputTokens), formatTokensPrecise(u.CacheReadTokens))
-}
-
 // cachePercentLabel 把命中率写成百分比，并保留 <1% 与 >99% 的边界。
 //
 // 直接四舍五入会把“几乎全命中”和“完全命中”写成同一个数，

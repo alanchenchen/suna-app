@@ -29,20 +29,21 @@ func TestFormatTokens(t *testing.T) {
 	}
 }
 
-func TestCacheHitLabelUsesLatestInputAndReportedCache(t *testing.T) {
-	msg := locales.In("zh-Hans")
+// cachePercentLabel 的边界必须区分“几乎全命中”与“完全命中”。
+func TestCachePercentLabelBoundaries(t *testing.T) {
 	for _, tc := range []struct {
-		usage timeline.Usage
-		want  string
+		percent  float64
+		read, in int
+		want     string
 	}{
-		{timeline.Usage{InputTokens: 16000, CacheReadTokens: 12400, CacheReadKnown: true}, "78% · 12.4k"},
-		{timeline.Usage{InputTokens: 16000}, "—"},
-		{timeline.Usage{InputTokens: 16000, CacheReadKnown: true}, "0% · 0"},
-		{timeline.Usage{InputTokens: 16000, CacheReadTokens: 16000, CacheReadKnown: true}, "100% · 16k"},
-		{timeline.Usage{InputTokens: 0, CacheReadKnown: true}, "—"},
+		{78, 12400, 16000, "78%"},
+		{0.4, 64, 16000, "<1%"},
+		{99.6, 15930, 16000, ">99%"},
+		{100, 16000, 16000, "100%"},
+		{0, 0, 16000, "0%"},
 	} {
-		if got := cacheHitLabel(msg, tc.usage); got != tc.want {
-			t.Errorf("cacheHitLabel(%+v) = %q, want %q", tc.usage, got, tc.want)
+		if got := cachePercentLabel(tc.percent, tc.read, tc.in); got != tc.want {
+			t.Errorf("cachePercentLabel(%v,%d,%d) = %q, want %q", tc.percent, tc.read, tc.in, got, tc.want)
 		}
 	}
 }
