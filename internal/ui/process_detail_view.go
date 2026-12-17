@@ -39,6 +39,8 @@ func compactToolLine(c *ui.Context, theme Theme, msg locales.Messages, tool *tim
 	if command := singleToolCommand(tool); command != "" {
 		heading := toolHeading(c, tool)
 		heading.title, heading.mono = command, true
+		// 取消收起时的“成功不写耗时”：分组已经是展开态，与单行展开同一尺度。
+		heading.elapsedLive = true
 		ui.Column(c).Key(tool.ID).FillWidth().Gap(2).Children(func() {
 			processHeadingRowWithIcon(c, theme, toolCategory(tool.Tool), heading, statusColor(theme, tool.ToolStatus), false, nil, leadBar)
 			if reason := tool.GuardReason; reason != "" {
@@ -59,11 +61,24 @@ func compactToolLine(c *ui.Context, theme Theme, msg locales.Messages, tool *tim
 	// 分组里也要能看出每行做了什么：只给叶名时分不清是读、改还是删。
 	// 组标题只说类别与数量，具体动作留给每一行。
 	title := toolTitle(c.Locale(), tool)
+	// 与单行一致：结果本身（匹配数、状态码、字节数）不进主标题就会在组里丢掉。
+	for _, badge := range toolResultBadges(msg, tool) {
+		title += " · " + badge
+	}
 	detail := compactToolHint(msg, tool)
 	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").
 			FontSize(metaFontSize).TextColor(nrgba(ink)).
 			Tooltip(joinTooltip(title, tool))
+		// 与单行一致：增删行数是结果本身，不能只在单行里有、进组就丢。
+		for _, tag := range fileDeltaTags(tool) {
+			tint := theme.Success
+			if strings.HasPrefix(tag, "−") {
+				tint = theme.Danger
+			}
+			ui.Text(c, tag).Shrink(0).SingleLine().FontSize(hintFontSize).
+				TextColor(nrgba(mix(theme.Text, tint, 0.7)))
+		}
 		// 异常带文字：只靠颜色区分时，色弱用户看不出哪一行出了问题。
 		if tool.ToolStatus != timeline.ToolDone {
 			ui.Text(c, processStatus(msg, tool.ToolStatus)).Shrink(0).SingleLine().

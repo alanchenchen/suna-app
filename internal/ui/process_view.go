@@ -223,7 +223,7 @@ func (v *TimelineView) toolRow(c *ui.Context, theme Theme, row Row) {
 		case singleToolCommand(first) != "":
 			// exec 展开看完整命令。
 			command := singleToolCommand(first)
-			details = func() { showToolCommand(c, theme, command) }
+			details = func() { showToolCommand(c, msg, theme, command) }
 		case first.Tool == "askuser" && first.AskAnswer != "":
 			// askuser 展开看用户选了什么；问题在参数里，不重复。
 			answer := first.AskAnswer
@@ -444,8 +444,8 @@ func singleToolCommand(tool *timeline.Entry) string {
 //
 // 不截断命令本身：用户展开就是要看真实内容。与 Guard 卡同一做法。
 // 必须显示滚动条：超过限高时内容仍在，但没有提示就会被误认为被截断。
-func showToolCommand(c *ui.Context, theme Theme, command string) {
-	ui.Scroll(c).FillWidth().MaxHeight(120).Scrollbars(true).Focusable().Label(locales.ProcessRunCommand()).Children(func() {
+func showToolCommand(c *ui.Context, msg locales.Messages, theme Theme, command string) {
+	ui.Scroll(c).FillWidth().MaxHeight(120).Scrollbars(true).Focusable().Label(msg.ProcessRunCommand()).Children(func() {
 		ui.Text(c, command).FillWidth().Font("monospace").FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
 	})
 }
@@ -495,6 +495,14 @@ func statusColor(theme Theme, status timeline.ToolStatus) color.NRGBA {
 func toolElapsed(c *ui.Context, msg locales.Messages, tool *timeline.Entry) string {
 	if tool.Tool == "exec" {
 		return execElapsed(msg, tool)
+	}
+	// askuser 的“执行”就是等人回答，时长是等待而不是本步耗时，与 Guard 同理。
+	if tool.Tool == "askuser" {
+		return ""
+	}
+	// Runtime 上报的执行段耗时是权威值：它不含审批等待，与本地观察到的时间区间不同。
+	if tool.ToolDurationMs > 0 && tool.ToolStatus != timeline.ToolGuard && tool.ToolStatus != timeline.ToolRunning {
+		return execDuration(msg, tool.ToolDurationMs)
 	}
 	if tool.ToolStartedAt.IsZero() {
 		return ""

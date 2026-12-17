@@ -173,7 +173,11 @@ func toolTarget(tool *timeline.Entry) string {
 		return localTargetName(path)
 	case "read_image":
 		source, _ := p["source"].(string)
-		return imageSourceLabel(source)
+		if name := imageSourceLabel(source); name != "" {
+			return name
+		}
+		// attachment: 来源没有可展示的位置，名字只能来自结果元数据。
+		return tool.ToolFeedback.ImageName
 	case "skill_start":
 		// 验证哪个技能：name 是唯一能区分两行的信息。
 		if name, _ := p["name"].(string); strings.TrimSpace(name) != "" {

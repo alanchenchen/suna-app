@@ -127,10 +127,19 @@ func (t *Timeline) handleRun(data []byte) {
 		t.finishTools()
 		t.interaction = nil
 		t.clearSteering()
-		// 在输出之后追加。要求终态也带同一 ID，且不使用重试窗口的 elapsed_ms。
-		if prev := t.run; p.RunID != "" && prev != nil && p.RunID == prev.ID &&
-			!prev.StartedAt.IsZero() && !now.Before(prev.StartedAt) {
-			t.append(&Entry{ID: "turn-duration:" + p.RunID, Kind: KindTurnDuration, TurnDuration: now.Sub(prev.StartedAt)})
+		// 在输出之后追加。Runtime 终态的 duration_ms 是权威值；缺失时用本地观察到的
+		// 起点与当前时间。两者都没有时不占造耗时行。
+		if prev := t.run; p.RunID != "" && prev != nil && p.RunID == prev.ID {
+			var elapsed time.Duration
+			switch {
+			case p.DurationMs > 0:
+				elapsed = time.Duration(p.DurationMs) * time.Millisecond
+			case !prev.StartedAt.IsZero() && !now.Before(prev.StartedAt):
+				elapsed = now.Sub(prev.StartedAt)
+			}
+			if elapsed > 0 {
+				t.append(&Entry{ID: "turn-duration:" + p.RunID, Kind: KindTurnDuration, TurnDuration: elapsed})
+			}
 		}
 		stage = ""
 	case protocol.AgentRunRetrying:

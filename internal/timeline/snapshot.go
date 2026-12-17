@@ -132,6 +132,10 @@ func (t *Timeline) restoreRun(run *protocol.CurrentRunView, messages []protocol.
 		return
 	}
 	r := &Run{ID: run.RunID, State: run.State, Phase: run.Phase, CanControl: run.CanControl}
+	// elapsed_ms 是 attach 时刻的权威锚点：用它反推起点，让计时从真实位置继续。
+	if run.ElapsedMs > 0 {
+		r.StartedAt = time.Now().Add(-time.Duration(run.ElapsedMs) * time.Millisecond)
+	}
 	model := (run.Phase == "" || run.Phase == protocol.AgentRunPhaseModel) && run.WaitingType == "" &&
 		(r.State == protocol.AgentRunRunning || r.State == protocol.AgentRunCancelling)
 	switch r.State {

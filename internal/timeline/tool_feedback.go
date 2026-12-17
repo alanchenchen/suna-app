@@ -23,6 +23,11 @@ type ToolFeedback struct {
 	// HTTPStatus 与 BodyBytes 是 http 响应的结果摘要。
 	HTTPStatus int
 	BodyBytes  *int64
+	// ImageName 是 read_image 实际加载到的图片名。
+	//
+	// attachment: 来源的参数里只有引用前缀，名字只在结果元数据里，
+	// 不读它就只能在历史里显示成一行没有目标的“查看图片”。
+	ImageName string
 }
 
 func projectToolFeedback(p protocol.ToolEndParams) ToolFeedback {
@@ -50,6 +55,10 @@ func projectToolFeedback(p protocol.ToolEndParams) ToolFeedback {
 					out.JobID = id
 				}
 			}
+		}
+	case "read_image":
+		if kind == "image_loaded" && !p.Error {
+			out.ImageName = firstImageName(m["images"])
 		}
 	case "search":
 		if kind == "search_result" && !p.Error {
@@ -98,14 +107,24 @@ func projectToolFeedback(p protocol.ToolEndParams) ToolFeedback {
 	return out
 }
 
-func observedCount(value any) *int64 {
-	// 公共 JSON 解码使用 float64，只接受可精确表示的非负整数。
+func observedCount(value any) *int64 { // 公共 JSON 解码使用 float64，只接受可精确表示的非负整数。
 	n, ok := value.(float64)
 	if !ok || n < 0 || n >= 1<<53 || math.Trunc(n) != n {
 		return nil
 	}
 	count := int64(n)
 	return &count
+}
+
+// firstImageName 只取第一张图片的展示名；来源与路径不参与投影。
+func firstImageName(value any) string {
+	images, ok := value.([]any)
+	if !ok || len(images) == 0 {
+		return ""
+	}
+	first, _ := images[0].(map[string]any)
+	name, _ := first["name"].(string)
+	return strings.TrimSpace(name)
 }
 
 func isExecJobID(s string) bool {

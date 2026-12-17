@@ -61,12 +61,16 @@ func (t *Timeline) handleUsage(data []byte) {
 	// 缓存与输入相加后再算比率，等价于按输入加权。
 	// 必须在覆盖前取出上一份：覆盖后拿到的就是新值。
 	//
-	// 用当前 run 的 ID 判断归属：Runtime 的 agent.usage 不带 run_id，
-	// 但这条事件总是属于当前 run，所以本地取即可。
-	runID := ""
+	// 用当前 run 的 ID 判断归属：优先用事件自带的 run_id，缺失时才退回本地
+	// 当前 run；旧 run 的迟到 usage 不能累加到新一轮。
+	runID := params.RunID
+	if runID == "" && t.run != nil {
+		runID = t.run.ID
+	} else if runID != "" && t.run != nil && t.run.ID != "" && runID != t.run.ID {
+		return
+	}
 	retried := false
 	if t.run != nil {
-		runID = t.run.ID
 		retried = t.run.Attempt > 1
 	}
 	prev := t.usage
@@ -76,11 +80,11 @@ func (t *Timeline) handleUsage(data []byte) {
 		ContextTokens:    params.ContextTokens,
 		ContextWindow:    params.ContextWindow,
 		DurationMs:       params.DurationMs,
-		TokensPerSec:     params.TokensPerSec,
 		TurnRunID:        runID,
 		TurnInputTokens:  params.InputTokens,
 		TurnOutputTokens: params.OutputTokens,
 		TurnDurationMs:   params.DurationMs,
+		TurnFirstTokenMs: params.FirstTokenMs,
 		TurnRequests:     1,
 		TurnRetried:      retried,
 	}
@@ -95,6 +99,7 @@ func (t *Timeline) handleUsage(data []byte) {
 		t.usage.TurnInputTokens += prev.TurnInputTokens
 		t.usage.TurnOutputTokens += prev.TurnOutputTokens
 		t.usage.TurnDurationMs += prev.TurnDurationMs
+		t.usage.TurnFirstTokenMs += prev.TurnFirstTokenMs
 		t.usage.TurnRequests += prev.TurnRequests
 		t.usage.TurnCacheRead += prev.TurnCacheRead
 		t.usage.TurnRetried = t.usage.TurnRetried || prev.TurnRetried

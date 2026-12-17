@@ -137,14 +137,16 @@ const (
 
 // CurrentRunView 是 Join running session 时的轻量当前 run 视图。
 type CurrentRunView struct {
-	RunID           string            `json:"run_id,omitempty"`
-	State           AgentRunState     `json:"state,omitempty"`
-	Status          SessionStatus     `json:"status"`
-	Phase           AgentRunPhase     `json:"phase,omitempty"`
-	AssistantBuffer string            `json:"assistant_buffer,omitempty"`
-	ReasoningBuffer string            `json:"reasoning_buffer,omitempty"`
-	WaitingType     RunWaitingType    `json:"waiting_type,omitempty"`
-	CanControl      bool              `json:"can_control"`
+	RunID           string         `json:"run_id,omitempty"`
+	State           AgentRunState  `json:"state,omitempty"`
+	Status          SessionStatus  `json:"status"`
+	Phase           AgentRunPhase  `json:"phase,omitempty"`
+	AssistantBuffer string         `json:"assistant_buffer,omitempty"`
+	ReasoningBuffer string         `json:"reasoning_buffer,omitempty"`
+	WaitingType     RunWaitingType `json:"waiting_type,omitempty"`
+	CanControl      bool           `json:"can_control"`
+	// ElapsedMs 是 attach 时刻已运行的时长；用它恢复本地计时起点。
+	ElapsedMs       int64             `json:"elapsed_ms,omitempty"`
 	PendingSteering []SteeringMessage `json:"pending_steering,omitempty"`
 }
 
@@ -227,6 +229,8 @@ type AgentRunParams struct {
 	DelayMs   int64 `json:"delay_ms,omitempty"`
 	ElapsedMs int64 `json:"elapsed_ms,omitempty"`
 	BudgetMs  int64 `json:"budget_ms,omitempty"`
+	// DurationMs 只在终态出现，是整个 run 的墙钟时间。
+	DurationMs int64 `json:"duration_ms,omitempty"`
 
 	Error           *ModelError `json:"error,omitempty"`
 	RunError        *RunError   `json:"run_error,omitempty"`
@@ -314,17 +318,18 @@ type ResumeRunParams struct {
 
 // UsageParams 是 agent.usage 的 payload。
 type UsageParams struct {
-	SessionID              string  `json:"session_id,omitempty"`
-	RunID                  string  `json:"run_id,omitempty"`
-	InputTokens            int     `json:"input_tokens"`
-	OutputTokens           int     `json:"output_tokens"`
-	CacheReadTokens        *int    `json:"cache_read_tokens,omitempty"`
-	CacheCreationTokens    int     `json:"cache_creation_tokens,omitempty"`
-	ContextTokens          int     `json:"context_tokens,omitempty"`
-	EstimatedContextTokens int     `json:"estimated_context_tokens,omitempty"`
-	ContextWindow          int     `json:"context_window,omitempty"`
-	DurationMs             int64   `json:"duration_ms,omitempty"`
-	TokensPerSec           float64 `json:"tokens_per_sec,omitempty"`
+	SessionID              string `json:"session_id,omitempty"`
+	RunID                  string `json:"run_id,omitempty"`
+	InputTokens            int    `json:"input_tokens"`
+	OutputTokens           int    `json:"output_tokens"`
+	CacheReadTokens        *int   `json:"cache_read_tokens,omitempty"`
+	CacheCreationTokens    int    `json:"cache_creation_tokens,omitempty"`
+	ContextTokens          int    `json:"context_tokens,omitempty"`
+	EstimatedContextTokens int    `json:"estimated_context_tokens,omitempty"`
+	ContextWindow          int    `json:"context_window,omitempty"`
+	DurationMs             int64  `json:"duration_ms,omitempty"`
+	// FirstTokenMs 是请求发出到首个可见输出的耗时；无可见输出时缺省。
+	FirstTokenMs int64 `json:"first_token_ms,omitempty"`
 }
 
 // UsagePeriod 是一个统计周期。
@@ -341,6 +346,7 @@ type UsagePeriod struct {
 // ToolStartParams 是 agent.tool_start 的 payload。
 type ToolStartParams struct {
 	SessionID string         `json:"session_id,omitempty"`
+	RunID     string         `json:"run_id,omitempty"`
 	ID        string         `json:"id"`
 	Tool      string         `json:"tool"`
 	Params    map[string]any `json:"params"`
@@ -349,19 +355,23 @@ type ToolStartParams struct {
 
 // ToolEndParams 是 agent.tool_end 的 payload；Result 可能被截断。
 type ToolEndParams struct {
-	SessionID       string         `json:"session_id,omitempty"`
-	ID              string         `json:"id"`
-	Tool            string         `json:"tool"`
-	Result          string         `json:"result"`
-	Error           bool           `json:"error,omitempty"`
-	ResultTruncated bool           `json:"result_truncated,omitempty"`
-	ResultBytes     int            `json:"result_bytes,omitempty"`
-	Metadata        map[string]any `json:"metadata,omitempty"`
+	SessionID       string `json:"session_id,omitempty"`
+	RunID           string `json:"run_id,omitempty"`
+	ID              string `json:"id"`
+	Tool            string `json:"tool"`
+	Result          string `json:"result"`
+	Error           bool   `json:"error,omitempty"`
+	ResultTruncated bool   `json:"result_truncated,omitempty"`
+	ResultBytes     int    `json:"result_bytes,omitempty"`
+	// DurationMs 是 Guard 通过后到工具返回的执行段耗时，不含审批等待。
+	DurationMs int64          `json:"duration_ms,omitempty"`
+	Metadata   map[string]any `json:"metadata,omitempty"`
 }
 
 // ToolGuardParams 是 agent.tool_guard 的 payload。
 type ToolGuardParams struct {
 	SessionID string `json:"session_id,omitempty"`
+	RunID     string `json:"run_id,omitempty"`
 	ID        string `json:"id"`
 	// ToolCallID 是被审批的工具调用 ID；公开 wire 用它关联时间线上的工具行。
 	ToolCallID    string `json:"tool_call_id,omitempty"`
@@ -484,8 +494,10 @@ type ConfigModel struct {
 	Strengths       []string       `json:"strengths"`
 	SubtaskFor      []string       `json:"subtask_for"`
 	Reasoning       map[string]any `json:"reasoning"`
-	HasAPIKey       bool           `json:"has_api_key,omitempty"`
-	APIKeyHint      string         `json:"api_key_hint,omitempty"`
+	// Temperature 为 nil 表示未配置（快照里的 null）；upsert 时显式 null 清空、省略保持原值。
+	Temperature *float64 `json:"temperature"`
+	HasAPIKey   bool     `json:"has_api_key,omitempty"`
+	APIKeyHint  string   `json:"api_key_hint,omitempty"`
 }
 
 // ConfigParams 是 config.get 的返回与 config.state 的 payload。
@@ -500,16 +512,18 @@ type ConfigParams struct {
 
 // ConfigModelInput 只发送本次编辑的字段；响应中的凭据状态与未编辑的配置不能回写。
 type ConfigModelInput struct {
-	Provider        string         `json:"provider"`
-	Model           string         `json:"model"`
-	Protocol        string         `json:"protocol,omitempty"`
-	AuthMode        string         `json:"auth_mode,omitempty"`
-	BaseURL         string         `json:"base_url,omitempty"`
-	ContextWindow   int            `json:"context_window,omitempty"`
-	MaxOutputTokens int            `json:"max_output_tokens,omitempty"`
-	Strengths       *[]string      `json:"strengths,omitempty"`
-	SubtaskFor      *[]string      `json:"subtask_for,omitempty"`
-	Reasoning       map[string]any `json:"reasoning,omitempty"`
+	Provider        string `json:"provider"`
+	Model           string `json:"model"`
+	Protocol        string `json:"protocol,omitempty"`
+	AuthMode        string `json:"auth_mode,omitempty"`
+	BaseURL         string `json:"base_url,omitempty"`
+	ContextWindow   int    `json:"context_window,omitempty"`
+	MaxOutputTokens int    `json:"max_output_tokens,omitempty"`
+	// Temperature 只在用户填写时发送；nil 省略，保持 Runtime 原值。
+	Temperature *float64       `json:"temperature,omitempty"`
+	Strengths   *[]string      `json:"strengths,omitempty"`
+	SubtaskFor  *[]string      `json:"subtask_for,omitempty"`
+	Reasoning   map[string]any `json:"reasoning,omitempty"`
 }
 
 // ConfigSetParams 是 config.set 的入参；Action 选择操作。

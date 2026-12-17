@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"strconv"
+	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
 	"github.com/alanchenchen/suna-app/internal/timeline"
@@ -87,6 +88,9 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 				// 总和（不是上下文大小），缓存命中紧挨着它，一眼看出省了多少。
 				if speed := u.TurnSpeed(); speed > 0 {
 					usageDetail(c, theme, msg.UsageSpeed(), msg.UsageTokenPerSecond(fmt.Sprintf("%.0f", speed)))
+				}
+				if u.TurnFirstTokenMs > 0 {
+					usageDetail(c, theme, msg.UsageFirstToken(), formatElapsed(msg, time.Duration(u.TurnFirstTokenMs)*time.Millisecond))
 				}
 				usageDetail(c, theme, msg.UsageInput(), turnInputLabel(msg, u))
 				usageDetail(c, theme, msg.UsageOutput(), formatTokens(u.TurnOutputTokens))

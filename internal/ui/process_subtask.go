@@ -120,8 +120,8 @@ func subtaskChildRow(c *ui.Context, theme Theme, child *timeline.Entry) {
 	heading := processHeading{title: title, state: processStatus(msg, child.ToolStatus),
 		elapsed: toolElapsed(c, msg, child)}
 	heading.stateQuiet = child.ToolStatus == timeline.ToolDone
-	heading.elapsedLive = child.ToolStatus != timeline.ToolDone && child.ToolStatus != timeline.ToolGuard &&
-		child.ToolStatus != timeline.ToolUnknown
+	// 子任务面板是展开态：与分组展开一致，每步都写耗时，便于横向比较。
+	heading.elapsedLive = true
 	ui.Column(c).Key(child.ID).FillWidth().Children(func() {
 		processHeadingRow(c, theme, toolCategory(child.Tool), heading, statusColor(theme, child.ToolStatus), false, nil)
 	})

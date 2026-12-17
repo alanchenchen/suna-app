@@ -76,12 +76,14 @@ func (t *Timeline) handleToolEnd(data []byte) {
 	// 不解码工具的输出正文；聊天只消费执行状态和结构化元数据。
 	// 例外是 askuser：它的“输出”就是用户自己的回答，展开时该看得到。
 	var p struct {
-		SessionID string         `json:"session_id"`
-		ID        string         `json:"id"`
-		Tool      string         `json:"tool"`
-		Result    string         `json:"result"`
-		Error     bool           `json:"error"`
-		Metadata  map[string]any `json:"metadata"`
+		SessionID  string         `json:"session_id"`
+		RunID      string         `json:"run_id"`
+		ID         string         `json:"id"`
+		Tool       string         `json:"tool"`
+		Result     string         `json:"result"`
+		Error      bool           `json:"error"`
+		DurationMs int64          `json:"duration_ms"`
+		Metadata   map[string]any `json:"metadata"`
 	}
 	if decode(data, &p) != nil || p.ID == "" {
 		return
@@ -108,6 +110,10 @@ func (t *Timeline) handleToolEnd(data []byte) {
 			e.AskAnswer = askAnswerText(p.Result)
 		}
 		e.ToolEndedAt = now
+		// Runtime 的执行段耗时不含审批等待；本地计时只在未上报时使用。
+		if p.DurationMs > 0 {
+			e.ToolDurationMs = p.DurationMs
+		}
 		if e.ToolStatus != ToolRejected {
 			if p.Error {
 				e.ToolStatus = ToolFailed

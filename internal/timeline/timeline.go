@@ -71,6 +71,7 @@ type Entry struct {
 	Compact *protocol.CompactState
 
 	// TurnDuration 仅用于 KindTurnDuration，是同一 run 实时首个 running 到终态的耗时。
+	// Runtime 在终态给出权威 duration_ms 时优先用它，本地计时只在缺失时生效。
 	TurnDuration time.Duration
 
 	// Tool 相关字段。
@@ -91,6 +92,9 @@ type Entry struct {
 	ToolFeedback  ToolFeedback
 	ToolStartedAt time.Time
 	ToolEndedAt   time.Time
+	// ToolDurationMs 是 Runtime 上报的执行段耗时（不含审批等待）；0 表示未上报。
+	// 有值时覆盖本地计时，本地计时包含审批与网络延迟。
+	ToolDurationMs int64
 
 	// SkillName 来自 skill.load；通知与 skill_load 工具唯一匹配时更新原工具行。
 	SkillName   string
@@ -165,7 +169,6 @@ type Usage struct {
 	ContextTokens   int
 	ContextWindow   int
 	DurationMs      int64
-	TokensPerSec    float64
 
 	// 本轮累计：跨同一 run 的多次模型请求。
 	//
@@ -176,21 +179,31 @@ type Usage struct {
 	TurnOutputTokens int
 	TurnCacheRead    int
 	TurnDurationMs   int64
+	// TurnFirstTokenMs 是本轮各次请求首 token 耗时的合计；0 表示未上报。
+	TurnFirstTokenMs int64
 	TurnRequests     int
 	// TurnRetried 表示本轮有过重试。重试等待也计入 Duration，
 	// 速度会被拉低到不可信，宁可不显示。
 	TurnRetried bool
 }
 
-// TurnSpeed 是本轮的平均输出速度：总输出 / 总时长。
+// TurnSpeed 是本轮的生成速度：总输出 / 首 token 之后的解码时间。
 //
-// 分母包含网络往返、首 token 延迟与重试等待，所以是端到端吞吐；
-// 有过重试时直接返回 0，让界面隐藏这一行，不展示被污染的数字。
+// 分母用 decode 段而不是整个请求：首 token 延迟与网络往返与生成速度无关，
+// 计入后会把一个快模型写成慢模型。重试时输出与时长不再属于同一次尝试，
+// 直接隐藏这一行，不展示被污染的数字。
 func (u Usage) TurnSpeed() float64 {
 	if u.TurnRetried || u.TurnOutputTokens <= 0 || u.TurnDurationMs <= 0 {
 		return 0
 	}
-	return float64(u.TurnOutputTokens) / (float64(u.TurnDurationMs) / 1000)
+	decodeMs := u.TurnDurationMs
+	if u.TurnFirstTokenMs > 0 && u.TurnFirstTokenMs < decodeMs {
+		decodeMs -= u.TurnFirstTokenMs
+	}
+	if decodeMs <= 0 {
+		return 0
+	}
+	return float64(u.TurnOutputTokens) / (float64(decodeMs) / 1000)
 }
 
 // TurnCachePercent 是本轮的缓存命中率：总缓存读 / 总输入。
