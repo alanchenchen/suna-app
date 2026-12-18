@@ -102,10 +102,14 @@ func (s *StatusScreen) installProgress(c *ui.Context, theme Theme, progress app.
 
 	if progress.Phase == app.InstallDownload && progress.Total > 0 {
 		fraction := max(0, min(1, float32(progress.Downloaded)/float32(progress.Total)))
-		ui.Box(c).Width(280).Height(4).Radius(2).
-			Background(nrgba(theme.Border))
-		ui.Box(c).Width(280 * fraction).Height(4).Radius(2).
-			Background(nrgba(theme.Accent))
+		// 轨道与填充画在同一个 Box 里：两个 Stack 在同一 Column 里会上下排成两条。
+		ui.Box(c).Width(280).Height(4).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, nrgba(theme.Border), 2)
+			if fraction > 0 {
+				r.W *= fraction
+				p.Fill(r, nrgba(theme.Accent), 2)
+			}
+		})
 		ui.Text(c, formatPercent(c.Locale(), float64(fraction))).
 			FontSize(12).TextColor(nrgba(theme.TextMuted))
 	}
