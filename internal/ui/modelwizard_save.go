@@ -88,13 +88,24 @@ func (w *ModelWizard) save() {
 			if w.protocol != protocolAnthropic {
 				empty := ""
 				edit.AuthMode = &empty
+			} else if w.authMode != before.AuthMode {
+				mode := w.authMode
+				edit.AuthMode = &mode
 			}
+		} else if w.authMode != before.AuthMode {
+			mode := w.authMode
+			edit.AuthMode = &mode
 		}
 		write = func(ctx context.Context) error { return a.EditModel(ctx, hello, before, edit, key) }
 	} else {
 		saved, _ := w.savedProvider(provider)
+		// 只有选了认证头方式才覆盖已有值；旧 Runtime 或非 Anthropic 接口保持原样。
+		authMode := saved.AuthMode
+		if w.authModeOptions() != nil && w.authMode != saved.AuthMode {
+			authMode = w.authMode
+		}
 		model := protocol.ConfigModelInput{
-			Provider: provider, Model: id, Protocol: w.protocol, AuthMode: saved.AuthMode,
+			Provider: provider, Model: id, Protocol: w.protocol, AuthMode: authMode,
 			BaseURL: strings.TrimSpace(w.baseURL), ContextWindow: contextWindow, MaxOutputTokens: maxOutput,
 			Temperature: temperature.Value, Reasoning: params, Strengths: strengths, SubtaskFor: subtaskFor,
 		}

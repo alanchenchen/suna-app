@@ -62,10 +62,12 @@ type ModelWizard struct {
 	credentialProvider string
 	baseURL            string
 	protocol           string
-	apiKey             string
-	modelID            string
-	contextWindow      string
-	maxOutput          string
+	// authMode 只在 anthropic 接口上可选：空串表示协议默认（只发 X-Api-Key）。
+	authMode      string
+	apiKey        string
+	modelID       string
+	contextWindow string
+	maxOutput     string
 	// temperature 为空表示不发送该字段，由 Runtime 决定默认值。
 	temperature      string
 	reasoning        reasoningDraft
@@ -239,6 +241,7 @@ func (w *ModelWizard) startLockedIntent() {
 			w.providerID, w.modelID, w.protocol, w.baseURL = model.Provider, model.Model, model.Protocol, model.BaseURL
 			w.contextWindow, w.maxOutput = strconv.Itoa(model.ContextWindow), strconv.Itoa(model.MaxOutputTokens)
 			w.temperature = formatTemperature(model.Temperature)
+			w.authMode = model.AuthMode
 		})
 		return
 	}
@@ -294,9 +297,11 @@ func (w *ModelWizard) selectProvider(provider wizardProvider) {
 		w.credentialProvider = id
 		if exists {
 			w.protocol, w.baseURL = saved.Protocol, saved.BaseURL
+			w.authMode = saved.AuthMode
 		}
 		w.apiKey, w.modelID, w.contextWindow, w.maxOutput = "", "", "", ""
 		w.temperature = ""
+		w.authMode = ""
 		w.reasoning, w.makeDefault, w.step = reasoningDraft{}, false, 1
 		w.subtask = modelSubtaskFields{}
 		w.directModel = saved.HasAPIKey && w.credentialProvider != "" && !w.customProvider()
@@ -358,6 +363,9 @@ func (w *ModelWizard) credentialFields(c *ui.Context) bool {
 				if m.Item(modelInterfaceLabel(msg, name)).ID(name).Radio(name == w.protocol).Chosen() && name != w.protocol {
 					// 旧接口的预设或自定义对象不能随意带到另一种请求格式。
 					w.protocol, w.reasoning = name, reasoningDraft{}
+					if name != protocolAnthropic {
+						w.authMode = ""
+					}
 				}
 			}
 		})
@@ -389,12 +397,13 @@ func (w *ModelWizard) syncCredentialProvider() {
 	w.credentialProvider, w.apiKey, w.err = id, "", ""
 	w.modelID, w.contextWindow, w.maxOutput = "", "", ""
 	w.temperature = ""
+	w.authMode = ""
 	w.reasoning, w.makeDefault = reasoningDraft{}, false
 	w.subtask = modelSubtaskFields{}
 	if saved, ok := w.savedProvider(id); ok {
-		w.baseURL, w.protocol = saved.BaseURL, saved.Protocol
+		w.baseURL, w.protocol, w.authMode = saved.BaseURL, saved.Protocol, saved.AuthMode
 	} else if _, ok := w.savedProvider(previous); ok {
-		w.baseURL, w.protocol = "", w.provider.protocol
+		w.baseURL, w.protocol, w.authMode = "", w.provider.protocol, ""
 	}
 }
 
@@ -485,12 +494,17 @@ func (w *ModelWizard) pickModel(c *ui.Context) {
 			if editing {
 				w.message(c, w.baseURL, false)
 				w.protocolPicker(c)
+				w.authModePicker(c)
 			} else {
 				applyChoice = w.modelPicker(c)
 			}
 			w.input(c, locales.ModelContextWindow(), &w.contextWindow, "")
 			w.input(c, locales.ModelMaxOutput(), &w.maxOutput, "")
 			w.input(c, locales.ModelTemperature(), &w.temperature, locales.ModelTemperaturePlaceholder())
+			// 新建时接口来自服务商预设，认证方式也要能选。
+			if !editing {
+				w.authModePicker(c)
+			}
 			w.reasoningPicker(c)
 			w.subtask.view(c, w.theme, w.config)
 			if editing {
@@ -535,6 +549,9 @@ func (w *ModelWizard) protocolPicker(c *ui.Context) {
 				// 内置预设绑定旧接口，直接重置。
 				if w.reasoning.choice != reasoningCustom {
 					w.reasoning = reasoningDraft{}
+				}
+				if name != protocolAnthropic {
+					w.authMode = ""
 				}
 			}
 		}

@@ -88,6 +88,15 @@ type Catalog struct {
 	Features      []string `json:"features"`
 }
 
+// Catalog.Features 中 App 用于门控的稳定能力名。
+//
+// 认证方式只在 Anthropic 接口上生效，按 feature 分别开放，
+// 不按模型名或 Runtime 版本猜测。
+const (
+	FeatureModelAuthModeBearer = "config.model.auth_mode.bearer"
+	FeatureModelAuthModeBoth   = "config.model.auth_mode.both"
+)
+
 // HasMethod 报告 Runtime 是否声明了指定方法。
 func (c Catalog) HasMethod(name string) bool { return slices.Contains(c.Methods, name) }
 

@@ -1914,6 +1914,56 @@ func (msgs Messages) ModelProtocol() string {
 	return Catalog.Format(msgs.locale, "modelProtocol", nil)
 }
 
+// ModelAuthMode says "Auth header mode"
+// in the language the app shows.
+func ModelAuthMode() string { return In(i18n.Locale()).ModelAuthMode() }
+
+// ModelAuthMode says "Auth header mode"
+// in the language of msgs.
+func (msgs Messages) ModelAuthMode() string {
+	return Catalog.Format(msgs.locale, "modelAuthMode", nil)
+}
+
+// ModelAuthModeDefault says "Default (X-Api-Key)"
+// in the language the app shows.
+func ModelAuthModeDefault() string { return In(i18n.Locale()).ModelAuthModeDefault() }
+
+// ModelAuthModeDefault says "Default (X-Api-Key)"
+// in the language of msgs.
+func (msgs Messages) ModelAuthModeDefault() string {
+	return Catalog.Format(msgs.locale, "modelAuthModeDefault", nil)
+}
+
+// ModelAuthModeBearer says "Bearer only"
+// in the language the app shows.
+func ModelAuthModeBearer() string { return In(i18n.Locale()).ModelAuthModeBearer() }
+
+// ModelAuthModeBearer says "Bearer only"
+// in the language of msgs.
+func (msgs Messages) ModelAuthModeBearer() string {
+	return Catalog.Format(msgs.locale, "modelAuthModeBearer", nil)
+}
+
+// ModelAuthModeBoth says "Both headers"
+// in the language the app shows.
+func ModelAuthModeBoth() string { return In(i18n.Locale()).ModelAuthModeBoth() }
+
+// ModelAuthModeBoth says "Both headers"
+// in the language of msgs.
+func (msgs Messages) ModelAuthModeBoth() string {
+	return Catalog.Format(msgs.locale, "modelAuthModeBoth", nil)
+}
+
+// ModelAuthModeHint says "Most endpoints only read X-Api-Key. Pick another mode only when the gateway documents it."
+// in the language the app shows.
+func ModelAuthModeHint() string { return In(i18n.Locale()).ModelAuthModeHint() }
+
+// ModelAuthModeHint says "Most endpoints only read X-Api-Key. Pick another mode only when the gateway documents it."
+// in the language of msgs.
+func (msgs Messages) ModelAuthModeHint() string {
+	return Catalog.Format(msgs.locale, "modelAuthModeHint", nil)
+}
+
 // ModelSavedKey says "Leave blank to use the saved key. Entering a new key replaces it for all models with this provider ID."
 // in the language the app shows.
 func ModelSavedKey() string { return In(i18n.Locale()).ModelSavedKey() }
