@@ -97,7 +97,7 @@ jobs:
     needs: [metadata, test-windows, paired-runtime]
     permissions:
       contents: write
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4

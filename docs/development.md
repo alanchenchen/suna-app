@@ -86,7 +86,7 @@ A release commits its version, then tags that commit:
 
 Commit those, then push an annotated `vMAJOR.MINOR.PATCH` tag (optionally with a prerelease suffix). The tag names the commit. Its message is one Chinese sentence for `git tag -n`; it is not published and CI does not read it. CI rewrites no file: it checks that the tag, `mygo.json`, `suna-app-info.json` and the CHANGELOG section all agree, then builds.
 
-Push the commit to `main` before the tag, so the commit is on the branch that `ci` watches. The release workflow does not wait for that `ci` run: it runs `go vet` and `go test` itself on macOS and on a Windows runner, so it never blocks on a macOS queue it would have to join again for the build.
+Push the commit to `main` before the tag. The release workflow does not wait for `ci`: it runs `go vet`, `staticcheck` and `go test` itself on macOS and on a Windows runner, and pins both to an explicit macOS image so a `-latest` migration cannot make the build queue behind a misbehaving runner.
 
 The release workflow requires the `UPDATER_PRIVATE_KEY` GitHub Actions secret to contain the MyGo base64 Ed25519 private key matching `updates.publicKey`. It verifies the Runtime archive, architecture and public TCP handshake on each native target, builds both macOS architectures and both Windows installers, checks every update archive and delta signature, stages the manifests, installers and `suna-app-info.json`, and uploads them to a draft before publishing. An existing release is never overwritten; inspect and remove a failed draft before retrying. Prereleases are marked as such and do not become GitHub's latest stable update feed.
 
