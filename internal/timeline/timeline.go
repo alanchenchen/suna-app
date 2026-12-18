@@ -469,6 +469,14 @@ func (t *Timeline) matchesSession(id string) bool {
 	return id == "" || t.sessionID == "" || id == t.sessionID
 }
 
+// staleRun 报告事件带着上一条 run 的 ID。
+//
+// 新 run 开始后，旧 run 迟到的工具事件不能再往当前 run 里写行或改阶段；
+// 不带 run_id 时无从判断，按 session 匹配接受。
+func (t *Timeline) staleRun(runID string) bool {
+	return runID != "" && t.run != nil && t.run.ID != "" && runID != t.run.ID
+}
+
 func (t *Timeline) entry(id string) *Entry {
 	if id == "" {
 		return nil

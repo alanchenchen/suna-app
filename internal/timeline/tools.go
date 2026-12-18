@@ -15,7 +15,7 @@ func (t *Timeline) handleToolStart(data []byte) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if !t.matchesSession(p.SessionID) {
+	if !t.matchesSession(p.SessionID) || t.staleRun(p.RunID) {
 		return
 	}
 	e := t.entry(p.ID)
@@ -55,7 +55,7 @@ func (t *Timeline) handleToolGuard(data []byte) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if !t.matchesSession(p.SessionID) {
+	if !t.matchesSession(p.SessionID) || t.staleRun(p.RunID) {
 		return
 	}
 	e := t.entry(p.ToolCallID)
@@ -90,7 +90,7 @@ func (t *Timeline) handleToolEnd(data []byte) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if !t.matchesSession(p.SessionID) {
+	if !t.matchesSession(p.SessionID) || t.staleRun(p.RunID) {
 		return
 	}
 	e := t.entry(p.ID)
