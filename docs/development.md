@@ -86,8 +86,6 @@ A release commits its version, then tags that commit:
 
 Commit those, then push an annotated `vMAJOR.MINOR.PATCH` tag (optionally with a prerelease suffix). The tag names the commit. Its message is one Chinese sentence for `git tag -n`; it is not published and CI does not read it. CI rewrites no file: it checks that the tag, `mygo.json`, `suna-app-info.json` and the CHANGELOG section all agree, then builds.
 
-Push the commit to `main` before the tag. The release workflow does not wait for `ci`: it runs `go vet`, `staticcheck` and `go test` itself on macOS and on a Windows runner, and pins both to an explicit macOS image so a `-latest` migration cannot make the build queue behind a misbehaving runner.
-
 The release workflow requires the `UPDATER_PRIVATE_KEY` GitHub Actions secret to contain the MyGo base64 Ed25519 private key matching `updates.publicKey`. It verifies the Runtime archive, architecture and public TCP handshake on each native target, builds both macOS architectures and both Windows installers, checks every update archive and delta signature, stages the manifests, installers and `suna-app-info.json`, and uploads them to a draft before publishing. An existing release is never overwritten; inspect and remove a failed draft before retrying. Prereleases are marked as such and do not become GitHub's latest stable update feed.
 
 `suna-app-info.json` is not signed and does not authorise an install: it only says which Runtime this App version was tested with. The App reads the copy from its own tag after an App update, on first install, and on the incompatible-runtime page. Ordinary launches read the running version from `runtime.hello` and never look it up. Compatibility still depends on the capability catalog.

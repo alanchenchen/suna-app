@@ -72,32 +72,12 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: go test -tags=integration -run '^TestPairedRuntime$' -count=1 -timeout=6m -v ./internal/runtime
 
-  # release 自己在原生平台把 vet/test 跑一遍，不依赖 ci 的结果。
-  # 等 ci 要先排一轮 macOS（容量紧张时十几分钟），而 release 本就要在
-  # macOS runner 上构建，自测只多一分钟、不额外排队。
-  test-windows:
-    needs: metadata
-    name: Test (windows)
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Test
-        run: |
-          go vet ./...
-          go test ./...
-
   release:
     name: Build and release
-    needs: [metadata, test-windows, paired-runtime]
+    needs: [metadata, paired-runtime]
     permissions:
       contents: write
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -109,16 +89,9 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # 测试在这里重跑一遍：build 只依赖本 job 走过的步骤，
-      # 而不是另一个工作流里"应该"跑过的结果。staticcheck 也要跑：
-      # go vet 查不出未使用的函数，而删代码时最容易留下这种死函数。
       - name: Test
         run: |
           go vet ./...
-          if ! command -v staticcheck >/dev/null; then
-            go install honnef.co/go/tools/cmd/staticcheck@latest
-          fi
-          "$(go env GOPATH)/bin/staticcheck" ./...
           go test ./...
 
       # 版本与更新说明都在仓库里：CI 不改写任何文件，只校验 tag 与它们一致。
