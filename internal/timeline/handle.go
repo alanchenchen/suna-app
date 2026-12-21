@@ -92,10 +92,12 @@ func (t *Timeline) handleUsage(data []byte) {
 	if params.FirstTokenMs != nil {
 		usage.TurnFirstTokenSamples = 1
 	}
-	// decode 段只在首末 token 都存在、末晚于首、输出至少 2 时成立。
+	// decode 段只在首末 token 都存在、末晚于首、输出至少 2 时成立；
+	// 窗口过短是网关攒批推送或短响应的异常情形，不参与速度；
+	// 输出 token 仍计入本轮展示。
 	if params.FirstTokenMs != nil && params.LastTokenMs != nil && params.OutputTokens >= 2 {
 		first, last := *params.FirstTokenMs, *params.LastTokenMs
-		if last > first {
+		if last-first >= minSpeedDecodeMs {
 			usage.TurnDecodeMs = last - first
 			usage.TurnSpeedOutput = int64(params.OutputTokens - 1)
 		}

@@ -207,9 +207,18 @@ func (u Usage) TurnFirstToken() time.Duration {
 	return time.Duration(u.TurnFirstTokenMs/int64(u.TurnFirstTokenSamples)) * time.Millisecond
 }
 
+// minSpeedDecodeMs 是生成速度的可信下限。
+//
+// 网关把输出攒到最后一次性推送（如非流式 tool call）时 last-first 只有
+// 几毫秒，按公式会算出几万 token/s；窗口太短的结果不参与本轮速度。
+// 只按窗口过滤，不设速度上限：高速模型本来就可能超过 1000 tps，
+// 250ms 保留 300+ tps 的正常短窗口（实测 DeepSeek 300–450 tps 的窗口都 ≥250ms），
+// 只丢掉明显是攒批的瞬间窗口。
+const minSpeedDecodeMs int64 = 250
+
 // TurnSpeed 是本轮的生成速度：Σ(output_tokens-1) / Σ(last_token_ms-first_token_ms)。
 //
-// 与 Runtime/TUI 一致：只统计首末 token 都有效且能形成 decode 区间的请求；
+// 只统计首末 token 都有效、decode 窗口至少 minSpeedDecodeMs 的请求；
 // 不可测时返回 false，由 UI 显示占位符，不猜速度。
 func (u Usage) TurnSpeed() (float64, bool) {
 	if u.TurnSpeedOutput <= 0 || u.TurnDecodeMs <= 0 {

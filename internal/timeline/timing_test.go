@@ -68,3 +68,23 @@ func TestZeroDurationIsMeasured(t *testing.T) {
 		t.Fatalf("absent tool duration marked set: %+v", e)
 	}
 }
+
+// 网关攒到最后一次性推送时 decode 窗口只有几毫秒，不参与速度，
+// 但输出 token 仍计入本轮展示。
+func TestBurstyDecodeWindowSkippedForSpeed(t *testing.T) {
+	tl := New()
+	tl.Reset("s1")
+	pushWire(t, tl, "agent.run", `{"session_id":"s1","run_id":"r1","state":"running","phase":"model"}`)
+	pushWire(t, tl, "agent.usage", `{"session_id":"s1","run_id":"r1","input_tokens":100,"output_tokens":591,"duration_ms":13957,"first_token_ms":13784,"last_token_ms":13785}`)
+	if _, ok := tl.LatestUsage().TurnSpeed(); ok {
+		t.Fatal("1ms decode window must not produce a speed")
+	}
+	if got := tl.LatestUsage().TurnOutputTokens; got != 591 {
+		t.Fatalf("output tokens = %d, want 591", got)
+	}
+	pushWire(t, tl, "agent.usage", `{"session_id":"s1","run_id":"r1","input_tokens":100,"output_tokens":401,"duration_ms":6000,"first_token_ms":1000,"last_token_ms":3000}`)
+	speed, ok := tl.LatestUsage().TurnSpeed()
+	if !ok || speed < 199.9 || speed > 200.1 {
+		t.Fatalf("speed = %v ok=%v, want 200 from the valid request only", speed, ok)
+	}
+}
