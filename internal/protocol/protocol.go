@@ -93,8 +93,10 @@ type Catalog struct {
 // 认证方式只在 Anthropic 接口上生效，按 feature 分别开放，
 // 不按模型名或 Runtime 版本猜测。
 const (
-	FeatureModelAuthModeBearer = "config.model.auth_mode.bearer"
-	FeatureModelAuthModeBoth   = "config.model.auth_mode.both"
+	FeatureModelAuthModeBearer       = "config.model.auth_mode.bearer"
+	FeatureModelAuthModeBoth         = "config.model.auth_mode.both"
+	FeatureModelTemperature          = "config.model.temperature"
+	FeatureAttachPendingInteractions = "session.attach.pending_interactions"
 )
 
 // HasMethod 报告 Runtime 是否声明了指定方法。
@@ -111,4 +113,5 @@ type Limits struct {
 	MaxToolResultBytes  *int `json:"max_tool_result_bytes,omitempty"`
 	MaxSteeringMessages *int `json:"max_steering_messages,omitempty"`
 	MaxSteeringBytes    *int `json:"max_steering_bytes,omitempty"`
+	MaxImageBytes       *int `json:"max_image_bytes,omitempty"`
 }

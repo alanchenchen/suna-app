@@ -57,6 +57,35 @@ func needsImagePath(images []attachment) bool {
 	return false
 }
 
+// needsImageAttachment 报告这组附件里是否有需要 image_attachment 能力的。
+func needsImageAttachment(images []attachment) bool {
+	for _, image := range images {
+		if image.pasted {
+			return true
+		}
+	}
+	return false
+}
+
+// supportsImageAttachment 报告 Runtime 是否接受会话附件目录内的图片。
+func supportsImageAttachment(hello *protocol.HelloResult) bool {
+	return hello != nil && hello.ContentSources["image_attachment"]
+}
+
+// imageOverLimit 返回第一张超过 Runtime 限制的图片名；未声明上限时不拦截。
+func imageOverLimit(hello *protocol.HelloResult, images []attachment) (string, bool) {
+	if hello == nil || hello.Limits.MaxImageBytes == nil {
+		return "", false
+	}
+	limit := int64(*hello.Limits.MaxImageBytes)
+	for _, image := range images {
+		if int64(len(image.Data)) > limit {
+			return image.Name, true
+		}
+	}
+	return "", false
+}
+
 // imageAttachments 把拖入的文件路径读成附件。
 //
 // 非图片文件被忽略而不是报错：用户拖一个文件夹或文档过来时，

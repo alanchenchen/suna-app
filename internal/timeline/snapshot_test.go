@@ -104,3 +104,33 @@ func TestTerminalDoesNotInventToolEnd(t *testing.T) {
 		t.Fatalf("row after tool = %+v, want the observed turn duration", rows[1])
 	}
 }
+
+// 切回仍等待 ask/guard 的会话时，快照中的待回复交互要恢复；
+// 与实时通知按 id 幂等，重复快照不重建卡片。
+func TestSnapshotRestoresPendingInteractions(t *testing.T) {
+	run := &protocol.CurrentRunView{
+		RunID: "r1", State: protocol.AgentRunRunning, Phase: protocol.AgentRunPhaseGuard,
+		WaitingType: protocol.RunWaitingGuard,
+		PendingGuards: []protocol.GuardConfirmParams{
+			{ID: "g1", ToolCallID: "t1", Tool: "exec", Reason: "确认", CanReply: true},
+		},
+	}
+	tl := New()
+	tl.Reset("s1")
+	tl.RestoreSnapshot(&protocol.SessionSnapshot{Session: protocol.SessionInfo{ID: "s1"}, CurrentRun: run})
+	if it := tl.Interaction(); it == nil || it.ID != "g1" || it.Kind != protocol.RunWaitingGuard || !it.CanReply {
+		t.Fatalf("pending guard not restored: %+v", it)
+	}
+	// 相同快照重复应用不重建交互；新的实时通知同 ID 只更新回复权。
+	tl.RestoreSnapshot(&protocol.SessionSnapshot{Session: protocol.SessionInfo{ID: "s1"}, CurrentRun: run})
+	if it := tl.Interaction(); it == nil || it.ID != "g1" {
+		t.Fatalf("duplicate snapshot changed interaction: %+v", it)
+	}
+	tl.handleGuardConfirm([]byte(`{"id":"g1","session_id":"s1","tool":"exec","reason":"确认","can_reply":false}`))
+	if it := tl.Interaction(); it == nil || it.ID != "g1" || it.CanReply {
+		t.Fatalf("live notification did not update can_reply: %+v", it)
+	}
+	if len(tl.Entries()) != 0 {
+		t.Fatalf("pending interaction must not add timeline rows: %+v", tl.Entries())
+	}
+}

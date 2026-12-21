@@ -577,6 +577,14 @@ func (s *Screen) submit(text string) {
 		s.showToast(locales.ErrorSend() + "image_path")
 		return
 	}
+	if needsImageAttachment(images) && !supportsImageAttachment(a.Hello()) {
+		s.showToast(locales.ErrorImageUnsupported() + "image_attachment")
+		return
+	}
+	if name, over := imageOverLimit(a.Hello(), images); over {
+		s.showToast(locales.ErrorImageTooLarge() + name)
+		return
+	}
 
 	cwd, createdID := s.newChatCWD, c.createdSessionID
 	modelRef := ""

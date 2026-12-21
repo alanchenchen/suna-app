@@ -73,33 +73,60 @@ func (t *Timeline) handleUsage(data []byte) {
 	if t.run != nil {
 		retried = t.run.Retried
 	}
+	contextTokens := params.EstimatedContextTokens
+	if contextTokens <= 0 {
+		contextTokens = params.ContextTokens
+	}
 	prev := t.usage
-	t.usage = Usage{
-		ContextTokens:    params.ContextTokens,
+	usage := Usage{
+		ContextTokens:    contextTokens,
 		ContextWindow:    params.ContextWindow,
 		TurnRunID:        runID,
 		TurnInputTokens:  params.InputTokens,
 		TurnOutputTokens: params.OutputTokens,
-		TurnDurationMs:   params.DurationMs,
-		TurnFirstTokenMs: params.FirstTokenMs,
+		TurnDurationMs:   int64Value(params.DurationMs),
+		TurnFirstTokenMs: int64Value(params.FirstTokenMs),
 		TurnRequests:     1,
 		TurnRetried:      retried,
+	}
+	if params.FirstTokenMs != nil {
+		usage.TurnFirstTokenSamples = 1
+	}
+	// decode 段只在首末 token 都存在、末晚于首、输出至少 2 时成立。
+	if params.FirstTokenMs != nil && params.LastTokenMs != nil && params.OutputTokens >= 2 {
+		first, last := *params.FirstTokenMs, *params.LastTokenMs
+		if last > first {
+			usage.TurnDecodeMs = last - first
+			usage.TurnSpeedOutput = int64(params.OutputTokens - 1)
+		}
 	}
 	// 缺字段当 0 计：Runtime 的 cache_read_tokens 带 omitempty，
 	// 未命中时根本不发，不能当成“不可信”而丢掉整轮命中率。
 	if params.CacheReadTokens != nil && *params.CacheReadTokens >= 0 && *params.CacheReadTokens <= params.InputTokens {
-		t.usage.TurnCacheRead = *params.CacheReadTokens
+		usage.TurnCacheRead = *params.CacheReadTokens
 	}
 	if runID != "" && prev.TurnRunID == runID {
-		t.usage.TurnInputTokens += prev.TurnInputTokens
-		t.usage.TurnOutputTokens += prev.TurnOutputTokens
-		t.usage.TurnDurationMs += prev.TurnDurationMs
-		t.usage.TurnFirstTokenMs += prev.TurnFirstTokenMs
-		t.usage.TurnRequests += prev.TurnRequests
-		t.usage.TurnCacheRead += prev.TurnCacheRead
-		t.usage.TurnRetried = t.usage.TurnRetried || prev.TurnRetried
+		usage.TurnInputTokens += prev.TurnInputTokens
+		usage.TurnOutputTokens += prev.TurnOutputTokens
+		usage.TurnDurationMs += prev.TurnDurationMs
+		usage.TurnFirstTokenMs += prev.TurnFirstTokenMs
+		usage.TurnFirstTokenSamples += prev.TurnFirstTokenSamples
+		usage.TurnDecodeMs += prev.TurnDecodeMs
+		usage.TurnSpeedOutput += prev.TurnSpeedOutput
+		usage.TurnRequests += prev.TurnRequests
+		usage.TurnCacheRead += prev.TurnCacheRead
+		usage.TurnRetried = usage.TurnRetried || prev.TurnRetried
+		usage.TurnElapsedMs = prev.TurnElapsedMs
 	}
+	t.usage = usage
 	t.markDirty()
+}
+
+func int64Value(value *int64) int64 {
+	if value == nil {
+		return 0
+	}
+	return *value
 }
 
 // handleAskUser 记录挂起中的 AskUser 交互。

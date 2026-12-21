@@ -148,6 +148,9 @@ type CurrentRunView struct {
 	// ElapsedMs 是 attach 时刻已运行的时长；用它恢复本地计时起点。
 	ElapsedMs       int64             `json:"elapsed_ms,omitempty"`
 	PendingSteering []SteeringMessage `json:"pending_steering,omitempty"`
+	// PendingAsks / PendingGuards 是 attach 时仍未回复的交互，按当前连接计算 can_reply。
+	PendingAsks   []AskUserParams      `json:"pending_asks,omitempty"`
+	PendingGuards []GuardConfirmParams `json:"pending_guards,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -229,8 +232,8 @@ type AgentRunParams struct {
 	DelayMs   int64 `json:"delay_ms,omitempty"`
 	ElapsedMs int64 `json:"elapsed_ms,omitempty"`
 	BudgetMs  int64 `json:"budget_ms,omitempty"`
-	// DurationMs 只在终态出现，是整个 run 的墙钟时间。
-	DurationMs int64 `json:"duration_ms,omitempty"`
+	// DurationMs 只在终态出现，是整个 run 的墙钟时间；nil 表示未测量，0 有效。
+	DurationMs *int64 `json:"duration_ms,omitempty"`
 
 	Error           *ModelError `json:"error,omitempty"`
 	RunError        *RunError   `json:"run_error,omitempty"`
@@ -327,16 +330,20 @@ type UsageParams struct {
 	ContextTokens          int    `json:"context_tokens,omitempty"`
 	EstimatedContextTokens int    `json:"estimated_context_tokens,omitempty"`
 	ContextWindow          int    `json:"context_window,omitempty"`
-	DurationMs             int64  `json:"duration_ms,omitempty"`
-	// FirstTokenMs 是请求发出到首个可见输出的耗时；无可见输出时缺省。
-	FirstTokenMs int64 `json:"first_token_ms,omitempty"`
+	// DurationMs / FirstTokenMs / LastTokenMs 缺省表示未测量，0 是有效值。
+	DurationMs   *int64 `json:"duration_ms,omitempty"`
+	FirstTokenMs *int64 `json:"first_token_ms,omitempty"`
+	LastTokenMs  *int64 `json:"last_token_ms,omitempty"`
 }
 
 // UsagePeriod 是一个统计周期。
 type UsagePeriod struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
-	Requests     int `json:"requests"`
+	InputTokens         int   `json:"input_tokens"`
+	OutputTokens        int   `json:"output_tokens"`
+	CacheReadTokens     int   `json:"cache_read_tokens,omitempty"`
+	CacheCreationTokens int   `json:"cache_creation_tokens,omitempty"`
+	DurationMs          int64 `json:"duration_ms,omitempty"`
+	Requests            int   `json:"requests"`
 }
 
 // ---------------------------------------------------------------------------
@@ -363,8 +370,9 @@ type ToolEndParams struct {
 	Error           bool   `json:"error,omitempty"`
 	ResultTruncated bool   `json:"result_truncated,omitempty"`
 	ResultBytes     int    `json:"result_bytes,omitempty"`
-	// DurationMs 是 Guard 通过后到工具返回的执行段耗时，不含审批等待。
-	DurationMs int64          `json:"duration_ms,omitempty"`
+	// DurationMs 是 Guard 通过后到工具返回的执行段耗时，不含审批等待；
+	// nil 表示未进入执行段（如 Guard 拒绝），0 是有效值。
+	DurationMs *int64         `json:"duration_ms,omitempty"`
 	Metadata   map[string]any `json:"metadata,omitempty"`
 }
 
@@ -646,8 +654,9 @@ type MemoryStats struct {
 
 // SessionStats 是 daemon.status 的会话统计。
 type SessionStats struct {
-	Total   int `json:"total"`
-	Running int `json:"running"`
+	Active    int    `json:"active"`
+	Completed int    `json:"completed"`
+	LastID    string `json:"last_id,omitempty"`
 }
 
 // DaemonStatusResult 是 daemon.status 的返回。

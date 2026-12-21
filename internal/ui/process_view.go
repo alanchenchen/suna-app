@@ -501,7 +501,7 @@ func toolElapsed(c *ui.Context, msg locales.Messages, tool *timeline.Entry) stri
 		return ""
 	}
 	// Runtime 上报的执行段耗时是权威值：它不含审批等待，与本地观察到的时间区间不同。
-	if tool.ToolDurationMs > 0 && tool.ToolStatus != timeline.ToolGuard && tool.ToolStatus != timeline.ToolRunning {
+	if tool.ToolDurationSet && tool.ToolStatus != timeline.ToolGuard && tool.ToolStatus != timeline.ToolRunning {
 		return execDuration(msg, tool.ToolDurationMs)
 	}
 	if tool.ToolStartedAt.IsZero() {

@@ -92,9 +92,10 @@ type Entry struct {
 	ToolFeedback  ToolFeedback
 	ToolStartedAt time.Time
 	ToolEndedAt   time.Time
-	// ToolDurationMs 是 Runtime 上报的执行段耗时（不含审批等待）；0 表示未上报。
-	// 有值时覆盖本地计时，本地计时包含审批与网络延迟。
-	ToolDurationMs int64
+	// ToolDurationMs 是 Runtime 上报的执行段耗时（不含审批等待）；
+	// ToolDurationSet 区分 0ms 与未上报，缺省时 UI 才用本地观察时间。
+	ToolDurationMs  int64
+	ToolDurationSet bool
 
 	// SkillName 来自 skill.load；通知与 skill_load 工具唯一匹配时更新原工具行。
 	SkillName   string
@@ -180,43 +181,41 @@ type Usage struct {
 	TurnOutputTokens int
 	TurnCacheRead    int
 	TurnDurationMs   int64
-	// TurnFirstTokenMs 是本轮各次请求首 token 耗时的合计，配上 TurnRequests
-	// 才能算单次平均；单独展示合计没有意义。
-	TurnFirstTokenMs int64
-	TurnRequests     int
-	// TurnRetried 表示本轮有过重试。重试等待也计入 Duration，
-	// 速度会被拉低到不可信，宁可不显示。
+	// TurnFirstTokenMs 只累加有首 token 测量值的请求，配上 TurnFirstTokenSamples
+	// 才能算单次平均；单独展示合计没有意义，缺失请求不能当 0 拉低均值。
+	TurnFirstTokenMs      int64
+	TurnFirstTokenSamples int
+	TurnRequests          int
+	// TurnDecodeMs / TurnSpeedOutput 只累计首末 token 都有效且可测量的请求：
+	// decode = last_token_ms - first_token_ms，output = output_tokens - 1。
+	TurnDecodeMs    int64
+	TurnSpeedOutput int64
+	// TurnElapsedMs 是终态 agent.run 的本轮墙钟时间；nil 表示未知。
+	TurnElapsedMs *int64
+	// TurnRetried 表示本轮有过重试（新协议 duration_ms 已不含重试等待）。
 	TurnRetried bool
 }
 
-// TurnFirstToken 是本轮的单次请求首 token 平均耗时。
+// TurnFirstToken 是本轮有测量值的请求的单次首 token 平均耗时。
 //
 // 首 token 是每次请求各自的指标，直接相加只会随着请求数变大，
-// 所以这里除请求数，给读者一个能横向比较的值。
+// 所以这里只除有数据的请求数，给读者一个能横向比较的值。
 func (u Usage) TurnFirstToken() time.Duration {
-	if u.TurnFirstTokenMs <= 0 || u.TurnRequests <= 0 {
+	if u.TurnFirstTokenMs <= 0 || u.TurnFirstTokenSamples <= 0 {
 		return 0
 	}
-	return time.Duration(u.TurnFirstTokenMs/int64(u.TurnRequests)) * time.Millisecond
+	return time.Duration(u.TurnFirstTokenMs/int64(u.TurnFirstTokenSamples)) * time.Millisecond
 }
 
-// TurnSpeed 是本轮的生成速度：总输出 / 首 token 之后的解码时间。
+// TurnSpeed 是本轮的生成速度：Σ(output_tokens-1) / Σ(last_token_ms-first_token_ms)。
 //
-// 分母用 decode 段而不是整个请求：首 token 延迟与网络往返与生成速度无关，
-// 计入后会把一个快模型写成慢模型。重试时输出与时长不再属于同一次尝试，
-// 直接隐藏这一行，不展示被污染的数字。
-func (u Usage) TurnSpeed() float64 {
-	if u.TurnRetried || u.TurnOutputTokens <= 0 || u.TurnDurationMs <= 0 {
-		return 0
+// 与 Runtime/TUI 一致：只统计首末 token 都有效且能形成 decode 区间的请求；
+// 不可测时返回 false，由 UI 显示占位符，不猜速度。
+func (u Usage) TurnSpeed() (float64, bool) {
+	if u.TurnSpeedOutput <= 0 || u.TurnDecodeMs <= 0 {
+		return 0, false
 	}
-	decodeMs := u.TurnDurationMs
-	if u.TurnFirstTokenMs > 0 && u.TurnFirstTokenMs < decodeMs {
-		decodeMs -= u.TurnFirstTokenMs
-	}
-	if decodeMs <= 0 {
-		return 0
-	}
-	return float64(u.TurnOutputTokens) / (float64(decodeMs) / 1000)
+	return float64(u.TurnSpeedOutput) / (float64(u.TurnDecodeMs) / 1000), true
 }
 
 // TurnCachePercent 是本轮的缓存命中率：总缓存读 / 总输入。

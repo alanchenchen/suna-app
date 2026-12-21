@@ -334,6 +334,7 @@
   "usageFirstToken": "首 token",
   "usageTokenPerSecond": "{rate} token/s",
   "usageSpeed": "生成速度",
+  "usageSpeedUnknown": "— token/s",
   "actionOpenFolder": "打开文件夹",
   "settingsSkillSection": "技能",
   "processSkillStart": "开始验证技能",
@@ -482,6 +483,8 @@
   "processRemoveFolderRecursive": "递归删除目录",
   "processRemoveMissing": "删除（不存在）",
   "errorImageMissing": "图片已不在原位置： ",
+  "errorImageTooLarge": "图片太大：",
+  "errorImageUnsupported": "当前 Runtime 不支持粘贴图片：",
   "actionDismissUpdate": "收起更新提示",
   "releaseNotes": "更新记录"
 }

@@ -3256,6 +3256,16 @@ func (msgs Messages) UsageSpeed() string {
 	return Catalog.Format(msgs.locale, "usageSpeed", nil)
 }
 
+// UsageSpeedUnknown says "— token/s"
+// in the language the app shows.
+func UsageSpeedUnknown() string { return In(i18n.Locale()).UsageSpeedUnknown() }
+
+// UsageSpeedUnknown says "— token/s"
+// in the language of msgs.
+func (msgs Messages) UsageSpeedUnknown() string {
+	return Catalog.Format(msgs.locale, "usageSpeedUnknown", nil)
+}
+
 // ActionOpenFolder says "Open folder"
 // in the language the app shows.
 func ActionOpenFolder() string { return In(i18n.Locale()).ActionOpenFolder() }
@@ -4758,6 +4768,26 @@ func ErrorImageMissing() string { return In(i18n.Locale()).ErrorImageMissing() }
 // in the language of msgs.
 func (msgs Messages) ErrorImageMissing() string {
 	return Catalog.Format(msgs.locale, "errorImageMissing", nil)
+}
+
+// ErrorImageTooLarge says "Image is too large: "
+// in the language the app shows.
+func ErrorImageTooLarge() string { return In(i18n.Locale()).ErrorImageTooLarge() }
+
+// ErrorImageTooLarge says "Image is too large: "
+// in the language of msgs.
+func (msgs Messages) ErrorImageTooLarge() string {
+	return Catalog.Format(msgs.locale, "errorImageTooLarge", nil)
+}
+
+// ErrorImageUnsupported says "This Runtime does not accept pasted images: "
+// in the language the app shows.
+func ErrorImageUnsupported() string { return In(i18n.Locale()).ErrorImageUnsupported() }
+
+// ErrorImageUnsupported says "This Runtime does not accept pasted images: "
+// in the language of msgs.
+func (msgs Messages) ErrorImageUnsupported() string {
+	return Catalog.Format(msgs.locale, "errorImageUnsupported", nil)
 }
 
 // ActionDismissUpdate says "Dismiss"

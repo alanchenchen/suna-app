@@ -31,6 +31,9 @@ func (t *Timeline) RestoreSnapshot(snapshot *protocol.SessionSnapshot) {
 	}
 	if snapshot.CurrentRun != nil {
 		t.restoreRun(snapshot.CurrentRun, snapshot.Messages)
+		// 交互与 steering 独立于 restoreRun：实时 run 已到时快照仍可能带回待回复交互。
+		t.restorePendingInteractions(snapshot.CurrentRun.PendingAsks, snapshot.CurrentRun.PendingGuards)
+		t.restorePendingSteering(snapshot.CurrentRun.PendingSteering)
 	}
 	// attach 只恢复在途提示。通知可能先于响应；不能用快照覆盖已经收到的提示。
 	if c := snapshot.Compact; t.compact == nil && c != nil && c.CompactID != "" &&
@@ -173,6 +176,51 @@ func (t *Timeline) restoreRun(run *protocol.CurrentRunView, messages []protocol.
 	}
 	restore(KindReasoning, run.ReasoningBuffer, model && run.AssistantBuffer == "")
 	restore(KindAssistant, run.AssistantBuffer, model)
+}
+
+// restorePendingSteering 把快照中的排队消息按 id 幂等放回队列；调用方持有写锁。
+func (t *Timeline) restorePendingSteering(items []protocol.SteeringMessage) {
+	for _, p := range items {
+		if p.ID == "" || p.State != protocol.SteeringQueued || t.steeringByID(p.ID) != nil {
+			continue
+		}
+		t.steering = append(t.steering, &Steering{
+			ID: p.ID, ClientMsgID: p.ClientMsgID, RunID: p.RunID, Text: joinParts(p.Parts),
+			State: p.State, Sequence: p.Sequence, CanControl: p.CanControl, SubmittedAt: time.Now(),
+		})
+	}
+}
+
+// restorePendingInteractions 把快照中的待回复交互放回当前时间线，
+// 与实时通知共用一套接受规则；同 ID 只更新回复权，不重复建卡。
+func (t *Timeline) restorePendingInteractions(asks []protocol.AskUserParams, guards []protocol.GuardConfirmParams) {
+	for _, p := range asks {
+		if p.ID == "" || !t.acceptInteraction(p.SessionID, p.ID) {
+			continue
+		}
+		if current := t.interaction; current != nil && current.ID == p.ID {
+			next := *current
+			next.CanReply = p.CanReply
+			t.setInteraction(&next)
+			continue
+		}
+		t.interaction = &Interaction{ID: p.ID, Kind: protocol.RunWaitingAsk, CanReply: p.CanReply, Question: p.Question, Options: p.Options, AllowCustom: p.AllowCustom}
+	}
+	for _, p := range guards {
+		if p.ID == "" || !t.acceptInteraction(p.SessionID, p.ID) {
+			continue
+		}
+		if current := t.interaction; current != nil && current.ID == p.ID {
+			next := *current
+			next.CanReply = p.CanReply
+			t.setInteraction(&next)
+			continue
+		}
+		t.interaction = &Interaction{ID: p.ID, Kind: protocol.RunWaitingGuard, CanReply: p.CanReply, Tool: p.Tool, ToolCallID: p.ToolCallID, ToolParams: p.Params, ReadOnly: p.ReadOnly, Reason: p.Reason, ReviewCode: p.ReviewCode, ReviewMessage: p.ReviewMessage}
+		if entry := t.entry(p.ToolCallID); entry != nil && entry.Kind == KindTool && entry.ToolStatus == ToolRunning {
+			t.updateEntry(entry, func(e *Entry) { e.ToolStatus = ToolGuard })
+		}
+	}
 }
 
 // restorePendingToolIDs 跟踪最新工具批次中尚无结果的 ID，只用于阶段判断。

@@ -136,14 +136,16 @@ func (t *Timeline) handleRun(data []byte) {
 			var elapsed time.Duration
 			known := false
 			switch {
-			case p.DurationMs > 0:
-				elapsed, known = time.Duration(p.DurationMs)*time.Millisecond, true
+			case p.DurationMs != nil:
+				elapsed, known = time.Duration(*p.DurationMs)*time.Millisecond, true
 			case !prev.StartedAt.IsZero() && !now.Before(prev.StartedAt):
 				elapsed, known = now.Sub(prev.StartedAt), true
 			}
 			// 有起点就留一行：Windows 时钟粗糙，极短的一轮差值会正好为 0。
 			if known {
 				t.append(&Entry{ID: "turn-duration:" + p.RunID, Kind: KindTurnDuration, TurnDuration: elapsed})
+				ms := elapsed.Milliseconds()
+				t.usage.TurnElapsedMs = &ms
 			}
 		}
 		stage = ""

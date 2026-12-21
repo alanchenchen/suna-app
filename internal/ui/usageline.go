@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"strconv"
+	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
 	"github.com/alanchenchen/suna-app/internal/timeline"
@@ -80,9 +81,18 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 		}
 		if u.TurnRequests > 0 {
 			ui.Box(c).FillWidth().Height(1).Background(nrgba(theme.Border)).Margin(1, 0, 1, 0)
-			ui.Text(c, msg.UsageThisTurn()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
-			if speed := u.TurnSpeed(); speed > 0 {
+			ui.Row(c).FillWidth().AlignItems(ui.End).Gap(6).Children(func() {
+				ui.Text(c, msg.UsageThisTurn()).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint)).Grow(1)
+				if u.TurnElapsedMs != nil {
+					ui.Text(c, formatElapsed(msg, time.Duration(*u.TurnElapsedMs)*time.Millisecond)).
+						FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+				}
+			})
+			if speed, ok := u.TurnSpeed(); ok {
 				usageDetail(c, theme, msg.UsageSpeed(), msg.UsageTokenPerSecond(fmt.Sprintf("%.0f", speed)))
+			} else if u.TurnOutputTokens > 0 {
+				// 首末 token 或 decode 区间无效时不编造速度，显示占位符。
+				usageDetail(c, theme, msg.UsageSpeed(), msg.UsageSpeedUnknown())
 			}
 			if first := u.TurnFirstToken(); first > 0 {
 				usageDetail(c, theme, msg.UsageFirstToken(), formatElapsed(msg, first))
