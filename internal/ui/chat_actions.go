@@ -42,7 +42,7 @@ func (s *Screen) chatActionControls(c *ui.Context, theme Theme) {
 		// 压缩入口在 ··· 菜单；这里只决定提示文案是否出现。
 		supportCompact := hello != nil && hello.Catalog.HasMethod(protocol.MethodSessionCompact) && hello.Catalog.HasNotification(protocol.NotifySessionCompactState)
 		width, _ := c.Size()
-		narrow := width-s.sidebarExtent < 660
+		narrow := width-s.sidebarLayout < 660
 		usageSummary(c.Key("context:"+id), theme, tl.LatestUsage(), state, supportCompact, narrow)
 		more := quietGlyphAction(c.Key("chat-more:"+id), theme, "···", msg.ActionChatMore(), true).Shrink(0)
 		more.PopoverMenuButton(func(m *ui.Menu) {

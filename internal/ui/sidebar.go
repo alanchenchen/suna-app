@@ -29,8 +29,10 @@ func (s *Screen) sidebarAnimation(c *ui.Context, layout ui.Element, available bo
 
 func (s *Screen) sidebar(c *ui.Context, theme Theme, sessions *session.Store) {
 	msg := locales.In(c.Locale())
-	// 动画只改变外层宽度；内部保持原尺寸，避免文字和控件反复换行。
-	ui.Box(c).Key("session-sidebar").Width(s.sidebarExtent).Shrink(0).FillHeight().Clip().
+	// 侧栏绝对定位覆盖在正文之上：视觉宽度由 sidebarExtent 做开合动画，
+	// 正文自带左内边距占位（sidebarLayout），所以正文只在切换瞬间重排一次，
+	// 不随动画逐帧换行。
+	ui.Box(c).Key("session-sidebar").Absolute().Left(0).Top(0).Bottom(0).Width(s.sidebarExtent).Clip().
 		Disabled(!s.sidebarOpen).DimDisabled(false).AccessHidden(!s.sidebarOpen).Children(func() {
 		ui.Column(c).Width(s.sidebarTargetWidth(c)).Shrink(0).FillHeight().Padding(8).Gap(4).
 			Background(nrgba(theme.Surface)).Role(ui.RoleNavigation).Label(msg.ActionSessions()).Children(func() {

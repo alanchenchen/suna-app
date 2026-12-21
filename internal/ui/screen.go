@@ -29,9 +29,12 @@ type Screen struct {
 	status        *StatusScreen
 	composer      *Composer
 	updater       *Updater
-	// sidebarOpen 是目标状态；sidebarExtent 供正文按动画中的实际宽度排版。
+	// sidebarOpen 是目标状态；sidebarExtent 是侧栏动画中的视觉宽度。
+	// sidebarLayout 是目标的固定占位；正文只在开合切换的那一帧重排一次，
+	// 动画期间不再逐帧改宽度（否则长思考展开时每帧重排整段列表）。
 	sidebarOpen   bool
 	sidebarExtent float32
+	sidebarLayout float32
 	// toast 是短暂提示（提交失败、操作错误）。
 	toast string
 	// 新会话的本地草稿选项，不修改 Runtime 的全局默认值。
@@ -149,7 +152,14 @@ func (s *Screen) View(c *ui.Context) {
 		// 内部的“内容贴底” Spacer 就会失效。
 		layout := ui.Row(c).Fill().Grow(1).AlignItems(ui.Stretch)
 		sessions := s.app.Sessions()
-		s.sidebarExtent = s.sidebarAnimation(c, layout, sessions != nil && sessions.Count() > 1)
+		available := sessions != nil && sessions.Count() > 1
+		s.sidebarExtent = s.sidebarAnimation(c, layout, available)
+		// 打开和关闭动画期间都把侧栏占位保持为目标宽度，动画结束后才回收。
+		// 否则关闭时正文会立刻拓到全宽、从收窄的侧栏下面穿过去，看起来像叠字。
+		s.sidebarLayout = 0
+		if available && (s.sidebarOpen || s.sidebarExtent > 0) {
+			s.sidebarLayout = s.sidebarTargetWidth(c)
+		}
 		layout.Children(func() {
 			if s.sidebarExtent > 0 {
 				s.sidebar(c, theme, sessions)
@@ -379,7 +389,7 @@ func (s *Screen) body(c *ui.Context, theme Theme) {
 	tl := s.app.Timeline()
 	tail := s.liveTail(theme)
 
-	ui.Column(c).Grow(1).MinWidth(0).FillHeight().Children(func() {
+	ui.Column(c).Grow(1).MinWidth(0).FillHeight().Padding(0, 0, 0, s.sidebarLayout).Children(func() {
 		if s.composer.stagedChat || (!tl.HasEntries() && (tl.Run() == nil || !tl.Run().Active()) && tl.Interaction() == nil && s.app.CurrentSessionID() == "") {
 			if !s.composer.stagedChat && s.tl.historySource != nil {
 				s.tl.resetHistory()
@@ -390,7 +400,7 @@ func (s *Screen) body(c *ui.Context, theme Theme) {
 		}
 		padding := s.contentPadding(c)
 		width, _ := c.Size()
-		s.chatScroll.view(c, theme, padding, width-s.sidebarExtent, s.app.CurrentSessionID(), s.tl, tl, tail)
+		s.chatScroll.view(c, theme, padding, width-s.sidebarLayout, s.app.CurrentSessionID(), s.tl, tl, tail)
 		ui.Column(c).FillWidth().Shrink(0).Padding(4, 0, 16, 0).Children(func() {
 			s.composerDock(c, theme, false, padding)
 		})
@@ -403,7 +413,7 @@ func (s *Screen) contentPadding(c *ui.Context) float32 {
 	if s.wideLayout(c) {
 		limit = contentMaxWidthWide
 	}
-	return max(16, (width-s.sidebarExtent-limit)/2)
+	return max(16, (width-s.sidebarLayout-limit)/2)
 }
 
 // wideLayout 报告是否用大窗布局。
