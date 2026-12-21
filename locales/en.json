@@ -334,7 +334,7 @@
   "usageFirstToken": "First token",
   "usageTokenPerSecond": "{rate} tokens/s",
   "usageSpeed": "Generation speed",
-  "usageSpeedUnknown": "— token/s",
+  "usageSpeedUnknown": "-",
   "actionOpenFolder": "Open folder",
   "settingsSkillSection": "Skills",
   "processSkillStart": "Start skill verification",

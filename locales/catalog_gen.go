@@ -3256,11 +3256,11 @@ func (msgs Messages) UsageSpeed() string {
 	return Catalog.Format(msgs.locale, "usageSpeed", nil)
 }
 
-// UsageSpeedUnknown says "— token/s"
+// UsageSpeedUnknown says "-"
 // in the language the app shows.
 func UsageSpeedUnknown() string { return In(i18n.Locale()).UsageSpeedUnknown() }
 
-// UsageSpeedUnknown says "— token/s"
+// UsageSpeedUnknown says "-"
 // in the language of msgs.
 func (msgs Messages) UsageSpeedUnknown() string {
 	return Catalog.Format(msgs.locale, "usageSpeedUnknown", nil)

@@ -334,7 +334,7 @@
   "usageFirstToken": "首 token",
   "usageTokenPerSecond": "{rate} token/s",
   "usageSpeed": "生成速度",
-  "usageSpeedUnknown": "— token/s",
+  "usageSpeedUnknown": "-",
   "actionOpenFolder": "打开文件夹",
   "settingsSkillSection": "技能",
   "processSkillStart": "开始验证技能",
