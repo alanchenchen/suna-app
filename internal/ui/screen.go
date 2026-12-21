@@ -154,10 +154,11 @@ func (s *Screen) View(c *ui.Context) {
 		sessions := s.app.Sessions()
 		available := sessions != nil && sessions.Count() > 1
 		s.sidebarExtent = s.sidebarAnimation(c, layout, available)
-		// 打开和关闭动画期间都把侧栏占位保持为目标宽度，动画结束后才回收。
-		// 否则关闭时正文会立刻拓到全宽、从收窄的侧栏下面穿过去，看起来像叠字。
+		// 侧栏占位在开合切换的那一帧就切到目标值：打开时正文立即收窄，
+		// 侧栏滑出填满左侧；关闭时正文立即恢复全宽，侧栏在它上面收走后露出。
+		// 不在动画结束后才回收，否则关闭后正文会延迟 160ms 才跳宽。
 		s.sidebarLayout = 0
-		if available && (s.sidebarOpen || s.sidebarExtent > 0) {
+		if available && s.sidebarOpen {
 			s.sidebarLayout = s.sidebarTargetWidth(c)
 		}
 		layout.Children(func() {
