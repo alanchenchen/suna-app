@@ -273,10 +273,10 @@ func (s *Server) dispatch(conn net.Conn, method string, params json.RawMessage) 
 					"config.state", "config.models_result",
 					"memory.state", "mcp.updated",
 				},
-				"features": []string{},
+				"features": []string{"config.model.temperature", "config.model.auth_mode.bearer", "config.model.auth_mode.both"},
 			},
-			"content_sources": map[string]bool{"text": true, "image_path": true, "image_url": true},
-			"limits":          map[string]int{"max_tool_result_bytes": 16384},
+			"content_sources": map[string]bool{"text": true, "image_path": true, "image_url": true, "image_attachment": true},
+			"limits":          map[string]int{"max_tool_result_bytes": 16384, "max_image_bytes": 10 * 1024 * 1024},
 		}, nil
 
 	case "session.list":

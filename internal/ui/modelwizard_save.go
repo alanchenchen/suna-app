@@ -77,17 +77,17 @@ func (w *ModelWizard) save() {
 			}
 			edit.Reasoning = &params
 		}
-		if !sameTemperatureInput(temperature, before.Temperature) {
+		if w.supportsTemperature() && !sameTemperatureInput(temperature, before.Temperature) {
 			edit.Temperature = &temperature
 		}
 		if w.protocol != before.Protocol {
 			protocol := w.protocol
 			edit.Protocol = &protocol
-			// auth_mode 只被 anthropic 支持：换成其他接口时必须显式清空，
+			// auth_mode 只被 anthropic 支持：换成其他接口时必须显式恢复默认，
 			// 否则 Runtime 的 NormalizeModels 会拒绝整个配置。
 			if w.protocol != protocolAnthropic {
-				empty := ""
-				edit.AuthMode = &empty
+				mode := authModeDefault
+				edit.AuthMode = &mode
 			} else if w.authMode != before.AuthMode {
 				mode := w.authMode
 				edit.AuthMode = &mode
@@ -99,10 +99,15 @@ func (w *ModelWizard) save() {
 		write = func(ctx context.Context) error { return a.EditModel(ctx, hello, before, edit, key) }
 	} else {
 		saved, _ := w.savedProvider(provider)
-		// 只有选了认证头方式才覆盖已有值；旧 Runtime 或非 Anthropic 接口保持原样。
+		// 接口未变且 Runtime 不支持选择时保持服务商原值；否则按表单值写入，
+		// 切到非 Anthropic 时 protocolPicker 已清空。
 		authMode := saved.AuthMode
-		if w.authModeOptions() != nil && w.authMode != saved.AuthMode {
+		if w.protocol != saved.Protocol || w.authModeOptions() != nil {
 			authMode = w.authMode
+			// 空串在 omitempty 下发不出去，会被当成“保持原值”；显式发送 default。
+			if authMode == "" {
+				authMode = authModeDefault
+			}
 		}
 		model := protocol.ConfigModelInput{
 			Provider: provider, Model: id, Protocol: w.protocol, AuthMode: authMode,

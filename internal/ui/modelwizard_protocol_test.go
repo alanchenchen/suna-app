@@ -52,8 +52,8 @@ func TestModelWizardEditsProtocolAndClearsAuthMode(t *testing.T) {
 	if got := string(params.Model["protocol"]); got != `"openai_chat"` {
 		t.Fatalf("protocol not sent: %s", req.Params)
 	}
-	// 空串必须出现：omitempty 下漏掉会让 Runtime 保留 bearer 并拒绝配置。
-	if got, ok := params.Model["auth_mode"]; !ok || string(got) != `""` {
+	// 空串或 default 都能恢复默认；新协议约定显式发送 default，旧 Runtime 也接受。
+	if got, ok := params.Model["auth_mode"]; !ok || (string(got) != `""` && string(got) != `"default"`) {
 		t.Fatalf("auth_mode not explicitly cleared: %s", req.Params)
 	}
 	nextWizardUpdate(t, updates)()

@@ -114,13 +114,21 @@ func (a *App) EditModel(ctx context.Context, hello *protocol.HelloResult, before
 		edit.MaxOutputTokens != 0 && model.MaxOutputTokens != edit.MaxOutputTokens ||
 		edit.Reasoning != nil && !sameReasoning(*edit.Reasoning, model.Reasoning) ||
 		edit.Protocol != nil && model.Protocol != *edit.Protocol ||
-		edit.AuthMode != nil && model.AuthMode != *edit.AuthMode ||
+		edit.AuthMode != nil && model.AuthMode != NormalizeAuthMode(*edit.AuthMode) ||
 		edit.BaseURL != nil && model.BaseURL != *edit.BaseURL ||
 		!matchesModelList(edit.Strengths, model.Strengths) || !matchesModelList(edit.SubtaskFor, model.SubtaskFor) ||
 		params.APIKey != "" && !model.HasAPIKey {
 		return fmt.Errorf("runtime did not confirm the requested model edit")
 	}
 	return nil
+}
+
+// NormalizeAuthMode 把协议占位的 "default" 归一到空串；其他值原样返回。
+func NormalizeAuthMode(mode string) string {
+	if mode == "default" {
+		return ""
+	}
+	return mode
 }
 
 func matchesModelList(want *[]string, got []string) bool {

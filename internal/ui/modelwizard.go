@@ -25,8 +25,12 @@ var wizardProviders = []wizardProvider{
 
 var wizardProtocols = []string{"openai_chat", "openai_responses", "anthropic"}
 
-// 只有 anthropic 支持 auth_mode；换到其他接口时必须清空。
-const protocolAnthropic = "anthropic"
+// 只有 anthropic 支持 auth_mode；换到其他接口时显式恢复协议默认。
+// 旧 Runtime 的 upsert_model 也接受 "default" 并归一为空串。
+const (
+	protocolAnthropic = "anthropic"
+	authModeDefault   = "default"
+)
 
 // ModelWizardIntent 选择一个设置入口：已有服务商新增模型、新增服务商或按完整 ref 编辑。
 // 零值保留聊天和首次设置的通用入口。
@@ -295,15 +299,14 @@ func (w *ModelWizard) selectProvider(provider wizardProvider) {
 		}
 		w.provider, w.providerID, w.protocol, w.baseURL = provider, id, provider.protocol, provider.baseURL
 		w.credentialProvider = id
-		if exists {
-			w.protocol, w.baseURL = saved.Protocol, saved.BaseURL
-			w.authMode = saved.AuthMode
-		}
 		w.apiKey, w.modelID, w.contextWindow, w.maxOutput = "", "", "", ""
 		w.temperature = ""
 		w.authMode = ""
 		w.reasoning, w.makeDefault, w.step = reasoningDraft{}, false, 1
 		w.subtask = modelSubtaskFields{}
+		if exists {
+			w.protocol, w.baseURL, w.authMode = saved.Protocol, saved.BaseURL, saved.AuthMode
+		}
 		w.directModel = saved.HasAPIKey && w.credentialProvider != "" && !w.customProvider()
 		if saved.HasAPIKey {
 			w.continueToModel()
@@ -497,12 +500,21 @@ func (w *ModelWizard) pickModel(c *ui.Context) {
 				w.authModePicker(c)
 			} else {
 				applyChoice = w.modelPicker(c)
+				// 新增与编辑一致：已有或预设服务商下可改接口；自定义新服务商
+				// 在凭据步已经选过接口，这里不重复展示。
+				if !w.customProvider() {
+					w.message(c, w.baseURL, false)
+					w.protocolPicker(c)
+					w.authModePicker(c)
+				}
 			}
 			w.input(c, locales.ModelContextWindow(), &w.contextWindow, "")
 			w.input(c, locales.ModelMaxOutput(), &w.maxOutput, "")
-			w.input(c, locales.ModelTemperature(), &w.temperature, locales.ModelTemperaturePlaceholder())
-			// 新建时接口来自服务商预设，认证方式也要能选。
-			if !editing {
+			if w.supportsTemperature() {
+				w.input(c, locales.ModelTemperature(), &w.temperature, locales.ModelTemperaturePlaceholder())
+			}
+			// 自定义新服务商的接口在凭据步选择，认证方式留到模型步。
+			if !editing && w.customProvider() {
 				w.authModePicker(c)
 			}
 			w.reasoningPicker(c)
@@ -532,9 +544,9 @@ func (w *ModelWizard) pickModel(c *ui.Context) {
 	})
 }
 
-// protocolPicker 让编辑中的模型改接口类型。
+// protocolPicker 让编辑或新增中的模型改接口类型。
 //
-// 同一服务商下每个模型可能用不同接口，所以不能像新建时那样锁死。
+// 同一服务商下每个模型可能用不同接口，新增和编辑都不锁死。
 // 改接口会重置思考强度：预设表按接口分组，旧档位对新接口无意义。
 func (w *ModelWizard) protocolPicker(c *ui.Context) {
 	msg := locales.In(c.Locale())
