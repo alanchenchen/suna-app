@@ -1,7 +1,7 @@
 {
   "name": "Suna",
   "identifier": "com.alanchenchen.suna",
-  "version": "0.7.4",
+  "version": "0.8.0",
   "out": "build",
   "macos": {
     "minimumSystemVersion": "13.0"
