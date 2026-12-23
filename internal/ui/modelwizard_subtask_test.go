@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
 	"github.com/alanchenchen/suna-app/locales"
@@ -38,6 +39,8 @@ func TestModelWizardSubtaskSettingsPatch(t *testing.T) {
 				t.Fatal("advanced settings do not start collapsed")
 			}
 			workspaceClick(t, tt, msg.ModelSubtaskUse())
+			// 折叠面板有 200ms 展开动画，等它展开完再操作内部控件。
+			tt.Advance(250 * time.Millisecond)
 			workspaceText(t, tt, msg.ModelSubtaskSelected())
 			if tc.all {
 				workspaceClick(t, tt, msg.ModelSubtaskSelected())

@@ -428,11 +428,14 @@ func (v *InteractionView) build(c *ui.Context, theme Theme, interaction *timelin
 		switch form {
 		case decisionApprove:
 			// 不允许输入：拒绝/允许就是这一行的动作。
+			// 主操作（允许）用实心强调色，拒绝保持描边，主次一眼可辨。
 			// 不推 Spacer：右侧留给停止按钮。
-			actionCursor(ui.Button(c, locales.ActionReject()).Disabled(busy), !busy).
-				OnClick(func() { submit(timeline.GuardReject, "") })
-			actionCursor(ui.Button(c, locales.ActionAllow()).Disabled(busy), !busy).
-				OnClick(func() { submit(timeline.GuardApprove, "") })
+			reject := ui.Button(c, locales.ActionReject()).Disabled(busy).
+				Transition(hoverColorTransition)
+			allow := ui.PrimaryButton(c, locales.ActionAllow()).Disabled(busy).
+				Transition(hoverColorTransition)
+			actionCursor(reject, !busy).OnClick(func() { submit(timeline.GuardReject, "") })
+			actionCursor(allow, !busy).OnClick(func() { submit(timeline.GuardApprove, "") })
 		case decisionChoose:
 			// 只能选选项：选项就是动作，底部不再重复标题。
 		}

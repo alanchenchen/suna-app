@@ -67,20 +67,22 @@ func (v *TimelineView) processRow(c *ui.Context, theme Theme, id string, categor
 			processHeadingRow(c, theme, category, heading, ink, false, nil)
 			return
 		}
-		expanded := v.expanded[id]
-		trigger := processHeadingRow(c, theme, category, heading, ink, expanded, func() {
-			if expanded {
-				delete(v.expanded, id)
-			} else {
+		collapsible(c, v.expanded[id], func(open bool) {
+			if open {
 				v.expanded[id] = true
+			} else {
+				delete(v.expanded, id)
 			}
-		})
-		if expanded {
+		}, func(trigger ui.Element, open bool, progress float32) ui.Element {
+			trigger = trigger.Role(ui.RoleDisclosure).Label(heading.label()).Radius(5).
+				Cursor(ui.CursorPointer).Transition(hoverColorTransition)
+			return processHeadingRowContent(c, theme, category, heading, ink, open, trigger, true, leadIcon, func() {
+				disclosureChevronProgress(c, theme, progress)
+			})
+		}, func() {
 			// 左右都缩进：面板不越过标题行的右边界。
-			panel := ui.Column(c).FillWidth().Padding(0, processIndent, 4, processIndent).Gap(4)
-			panel.Children(details)
-			trigger.Controls(panel)
-		}
+			ui.Column(c).FillWidth().Padding(0, processIndent, 4, processIndent).Gap(4).Children(details)
+		})
 	})
 }
 func processHeadingRow(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func()) ui.Element {
@@ -89,18 +91,28 @@ func processHeadingRow(c *ui.Context, theme Theme, category processCategory, hea
 
 // processHeadingRowWithIcon 按 lead 决定行首标记。
 func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, toggle func(), lead processLead) ui.Element {
-	var row ui.Element
-	if toggle == nil {
-		row = ui.Row(c)
-	} else {
-		row = ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(heading.label()).Expanded(expanded).Radius(5).Cursor(ui.CursorPointer).OnClick(toggle)
-		if row.Hovered() || row.Focused() {
-			row.Background(nrgba(theme.Surface))
-		}
+	row := ui.Row(c)
+	interactive := toggle != nil
+	if toggle != nil {
+		row = ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(heading.label()).Expanded(expanded).Radius(5).
+			Cursor(ui.CursorPointer).Transition(hoverColorTransition).OnClick(toggle)
+	}
+	var chevron func()
+	if interactive {
+		chevron = func() { disclosureChevron(c, theme, expanded) }
+	}
+	return processHeadingRowContent(c, theme, category, heading, ink, expanded, row, interactive, lead, chevron)
+}
+
+// processHeadingRowContent 在给定行容器上排版标题内容。
+func processHeadingRowContent(c *ui.Context, theme Theme, category processCategory, heading processHeading, ink color.NRGBA, expanded bool, row ui.Element, interactive bool, lead processLead, chevron func()) ui.Element {
+	if interactive && (row.Hovered() || row.Focused()) {
+		row.Background(nrgba(theme.Surface))
 	}
 	// 收起时完成的耗时并进展开面板，见 processRow；这里只在执行中或已展开时画。
 	showElapsed := heading.elapsed != "" && (heading.elapsedLive || expanded)
-	row.AlignSelf(ui.Start).MaxWidthPercent(100).Justify(ui.Start).AlignItems(ui.Center).Gap(7).Padding(2, 4, 2, 0).Children(func() {
+	row = row.AlignSelf(ui.Start).MaxWidthPercent(100).Justify(ui.Start).AlignItems(ui.Center).Gap(7).Padding(2, 4, 2, 0)
+	row.Children(func() {
 		processLeadMark(c, category, ink, lead)
 		processHeadingText(c, heading.title, metaFontSize, theme.TextMuted, heading.mono).Shrink(3)
 		for _, tag := range heading.delta {
@@ -120,10 +132,10 @@ func processHeadingRowWithIcon(c *ui.Context, theme Theme, category processCateg
 			// 耗时独立排版，不与状态共用省略号；窄窗优先收缩较长的操作名称。
 			ui.Text(c, heading.elapsed).SingleLine().Shrink(0).FontSize(hintFontSize).TextColor(nrgba(ink))
 		}
-		if toggle != nil {
+		if chevron != nil {
 			// 用 SVG 而不是 Painter.Line：紧凑行里手画线可能不足一像素，
 			// 整条会消失，只剩一个点。
-			disclosureChevron(c, theme, expanded)
+			chevron()
 		}
 	})
 	return row

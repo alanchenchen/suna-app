@@ -57,7 +57,10 @@ func usageSummary(c *ui.Context, theme Theme, u timeline.Usage, state *protocol.
 	ui.PopoverBase(c, button, open, func(panel ui.Element) {
 		panel.AttachTo(button, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, 8, 0).
 			Label(msg.UsageContext()).Width(260).MaxWidthPercent(92).Padding(14).Gap(9).Radius(10).
-			Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border)).Shadow(0, 8, 28, 0, nrgba(theme.Shadow))
+			Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border)).Shadow(0, 8, 28, 0, nrgba(theme.Shadow)).
+			// 进出场只做淡入与 4px 上移，不随内容变化动画尺寸。
+			Transition(ui.ElementTransition{Duration: 160 * time.Millisecond, Ease: ui.EaseOut, Position: true,
+				Enter: &ui.Motion{Y: 4, Opacity: 0}, Exit: &ui.Motion{Y: 4, Opacity: 0}})
 		// 单层：不再在浮层里铺第二块底色，分组靠分隔线与留白。
 		if u.ContextWindow > 0 {
 			ui.Row(c).FillWidth().AlignItems(ui.End).Gap(6).Children(func() {

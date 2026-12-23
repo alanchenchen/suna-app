@@ -204,8 +204,8 @@ func (c *Composer) ViewWithDrag(ctx *ui.Context, theme Theme, run *timeline.Run,
 
 	ui.Column(ctx).FillWidth().Gap(10).Padding(0, padding).Children(func() {
 		card := ui.Column(ctx).FillWidth().Shrink(0).MinHeight(composerHeight).Radius(composerRadius).
-			Background(nrgba(c.cardBackground(theme))).
-			Border(1, nrgba(c.cardBorder(theme))).
+			Background(nrgba(c.cardBackground(theme, decision != nil))).
+			Border(1, nrgba(c.cardBorder(theme, decision != nil))).
 			// 柔和投影：让输入框从背景里浮起来，而不是贴在上面。
 			Shadow(0, 4, 14, 0, nrgba(theme.Shadow))
 		// 决策区与输入区同属一张卡：把决策的标题与处理中状态
@@ -297,18 +297,24 @@ func (c *Composer) addImages(images []attachment) {
 	}
 }
 
-// cardBackground 返回卡片底色；拖拽悬停时用 accent 极淡着色。
-func (c *Composer) cardBackground(theme Theme) color.NRGBA {
+// cardBackground 返回卡片底色；拖拽悬停或决策时用 accent 极淡着色。
+func (c *Composer) cardBackground(theme Theme, decision bool) color.NRGBA {
 	if c.dragOver {
 		return blend(theme.SurfaceRaised, theme.AccentSoft, 0.7)
+	}
+	if decision {
+		return blend(theme.SurfaceRaised, theme.AccentSoft, 0.5)
 	}
 	return theme.SurfaceRaised
 }
 
-// cardBorder 返回卡片描边；拖拽悬停时用 accent 强调。
-func (c *Composer) cardBorder(theme Theme) color.NRGBA {
+// cardBorder 返回卡片描边；拖拽悬停或决策时用 accent 强调。
+func (c *Composer) cardBorder(theme Theme, decision bool) color.NRGBA {
 	if c.dragOver {
 		return theme.Accent
+	}
+	if decision {
+		return blend(theme.Border, theme.Accent, 0.7)
 	}
 	return theme.Border
 }

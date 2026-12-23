@@ -23,28 +23,30 @@ func modelSubtaskFrom(model protocol.ConfigModel) modelSubtaskFields {
 
 func (f *modelSubtaskFields) view(c *ui.Context, theme Theme, config *protocol.ConfigParams) {
 	msg := locales.In(c.Locale())
-	// 整行可点：左侧常驻标签，右侧是当前状态与箭头。
-	// 只给一个文字按钮时，用户看不出这一行能展开。
-	header := ui.ButtonBase(c).Label(msg.ModelSubtaskUse()).FillWidth().
-		MinHeight(28).Padding(2, 0).Gap(6).Radius(6)
-	if header.Hovered() || header.Focused() {
-		header.Background(nrgba(theme.Surface))
-	}
-	header.OnClick(func() { f.open = !f.open })
-	header.Children(func() {
-		// 和其他表单标签同一字号：不设 FontSize。
-		// 右侧状态是附加信息，用小一号的辅助字号。
-		ui.Text(c, msg.ModelSubtaskUse()).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").
-			TextColor(nrgba(theme.Text))
-		if !f.open {
-			ui.Text(c, f.summary(msg)).Shrink(1).SingleLine().Ellipsis("…").
-				FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
-		}
-		disclosureChevron(c, theme, f.open)
+	collapsibleField(c, &f.open, func(trigger ui.Element, open bool, progress float32) ui.Element {
+		// 整行可点：左侧常驻标签，右侧是当前状态与箭头。
+		// 只给一个文字按钮时，用户看不出这一行能展开。
+		trigger = trigger.Label(msg.ModelSubtaskUse()).FillWidth().
+			MinHeight(28).Padding(2, 0).Gap(6).Radius(6).Transition(hoverColorTransition)
+		trigger.Children(func() {
+			// 和其他表单标签同一字号：不设 FontSize。
+			// 右侧状态是附加信息，用小一号的辅助字号。
+			ui.Text(c, msg.ModelSubtaskUse()).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").
+				TextColor(nrgba(theme.Text))
+			if !open {
+				ui.Text(c, f.summary(msg)).Shrink(1).SingleLine().Ellipsis("…").
+					FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+			}
+			disclosureChevronProgress(c, theme, progress)
+		})
+		return trigger
+	}, func() {
+		f.panel(c, theme, config, msg)
 	})
-	if !f.open {
-		return
-	}
+}
+
+// panel 画展开内容。
+func (f *modelSubtaskFields) panel(c *ui.Context, theme Theme, config *protocol.ConfigParams, msg locales.Messages) {
 	// 展开内容左缩进 12px，表示属于上面这一行；
 	// 不用灰底卡片或竖线：前者像另一个分组，后者在 Row 里撑不起高度。
 	ui.Column(c).FillWidth().Gap(7).Padding(0, 0, 0, 12).Children(func() {

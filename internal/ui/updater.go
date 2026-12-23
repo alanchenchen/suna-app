@@ -331,33 +331,26 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 			if s.notes != "" {
 				// 更新说明默认收起：横幅是常驻 UI，展开长 Markdown 会抢注意力。
 				// 展开后限高内滚，不把横幅撑满；不加载远程图片。
-				expanded := u.notesOpen
-				ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(msg.UpdateNotes()).Expanded(expanded).
-					AlignSelf(ui.Start).Radius(5).Cursor(ui.CursorPointer).
-					OnClick(func() { u.toggleNotes() }).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
-						ui.Box(c).Role(ui.RoleNone).Size(10, 12).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-							x, y, fg := r.X, r.Y, nrgba(theme.TextMuted)
-							if expanded {
-								p.Line(x+2, y+4, x+5, y+7, 1.4, fg)
-								p.Line(x+5, y+7, x+8, y+4, 1.4, fg)
-							} else {
-								p.Line(x+4, y+2, x+7, y+5, 1.4, fg)
-								p.Line(x+7, y+5, x+4, y+8, 1.4, fg)
-							}
+				collapsible(c, u.notesOpen, func(open bool) { u.notesOpen = open },
+					func(trigger ui.Element, open bool, progress float32) ui.Element {
+						trigger = trigger.Role(ui.RoleDisclosure).Label(msg.UpdateNotes()).Expanded(open).
+							AlignSelf(ui.Start).Radius(5).Cursor(ui.CursorPointer).Transition(hoverColorTransition)
+						trigger.Children(func() {
+							ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
+								disclosureChevronProgress(c, theme, progress)
+								ui.Text(c, msg.UpdateNotes()).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+							})
 						})
-						ui.Text(c, msg.UpdateNotes()).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
-					})
-				})
-				if expanded {
-					ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Focusable().
-						Label(msg.UpdateNotes()).Children(func() {
-						markdown.View(c, s.notes, &markdown.Options{
-							Theme:  &markdown.Theme{FontSize: hintFontSize, Text: nrgba(theme.TextMuted), Strong: nrgba(theme.Text), BlockSpacing: 0.4},
-							Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
+						return trigger
+					}, func() {
+						ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Focusable().
+							Label(msg.UpdateNotes()).Children(func() {
+							markdown.View(c, s.notes, &markdown.Options{
+								Theme:  &markdown.Theme{FontSize: hintFontSize, Text: nrgba(theme.TextMuted), Strong: nrgba(theme.Text), BlockSpacing: 0.4},
+								Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
+							})
 						})
 					})
-				}
 			}
 		})
 	case UpdateDownloading:

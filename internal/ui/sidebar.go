@@ -100,7 +100,7 @@ func (s *Screen) sessionRow(c *ui.Context, theme Theme, msg locales.Messages, in
 	}
 	canAct := s.sidebarOpen && !s.composer.busy()
 	row := ui.Row(c).FillWidth().MinHeight(sessionRowHeight).Radius(6).Gap(6).
-		Padding(sessionRowPadding, 6).AlignItems(ui.Center)
+		Padding(sessionRowPadding, 6).AlignItems(ui.Center).Transition(hoverColorTransition)
 	if selected {
 		row.Background(nrgba(theme.Background))
 	}

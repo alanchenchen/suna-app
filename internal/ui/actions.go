@@ -2,9 +2,13 @@ package ui
 
 import (
 	"image/color"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// hoverColorTransition 让悬停/选中等颜色变化平滑过渡。只动颜色，不改布局。
+var hoverColorTransition = ui.ElementTransition{Duration: 140 * time.Millisecond, Colors: true, Ease: ui.EaseOut}
 
 // actionCursor 只在操作可用时显示手形，不影响文本选择和编辑光标。
 func actionCursor(e ui.Element, enabled bool) ui.Element {
@@ -16,7 +20,7 @@ func actionCursor(e ui.Element, enabled bool) ui.Element {
 
 func quietAction(c *ui.Context, theme Theme, label string, enabled bool) ui.Element {
 	b := actionCursor(ui.ButtonBase(c).Label(label).Disabled(!enabled).
-		MinHeight(28).Padding(4, 7).Radius(6), enabled)
+		MinHeight(28).Padding(4, 7).Radius(6).Transition(hoverColorTransition), enabled)
 	if enabled && (b.Hovered() || b.Focused()) {
 		b.Background(nrgba(theme.Surface))
 	}

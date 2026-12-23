@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
 	"github.com/alanchenchen/suna-app/internal/timeline"
@@ -167,6 +168,8 @@ func TestProcessSubtaskFromPublicAttachSnapshot(t *testing.T) {
 	if err := tt.Click(disclosurePrefix(t, tt, label).Name); err != nil {
 		t.Fatal(err)
 	}
+	// 折叠面板有 200ms 展开动画，等它展开完再量可见性。
+	tt.Advance(250 * time.Millisecond)
 	for _, text := range []string{msg.ProcessSubtaskTask(), "Review these notes:\n- Summarize key decisions.", msg.ProcessSubtaskModel(), "example-provider/task-model"} {
 		if a := decisionAccess(t, tt, ui.RoleText, text); a.Offscreen {
 			t.Errorf("metadata should be visible at a narrow width: %+v", a)

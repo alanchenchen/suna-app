@@ -173,32 +173,30 @@ func (s *Settings) releaseNotesRow(c *ui.Context, theme Theme, msg locales.Messa
 	if notes == "" {
 		return
 	}
-	expanded := s.versions.notesOpen
-	trigger := ui.ButtonBase(c).Role(ui.RoleDisclosure).Label(msg.ReleaseNotes()).Expanded(expanded).
-		FillWidth().Radius(6).Padding(2, 0).Cursor(ui.CursorPointer).
-		OnClick(func() { s.versions.notesOpen = !s.versions.notesOpen })
-	trigger.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-			// 箭头占位与标签同宽，让「更新记录」和上面的「版本」左对齐。
-			ui.Box(c).Size(12, 12).Shrink(0).Children(func() {
-				disclosureChevron(c, theme, expanded)
+	collapsible(c, s.versions.notesOpen, func(open bool) { s.versions.notesOpen = open },
+		func(trigger ui.Element, open bool, progress float32) ui.Element {
+			trigger = trigger.Role(ui.RoleDisclosure).Label(msg.ReleaseNotes()).Expanded(open).
+				FillWidth().Radius(6).Padding(2, 0).Cursor(ui.CursorPointer).Transition(hoverColorTransition)
+			trigger.Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+					// 箭头占位与标签同宽，让「更新记录」和上面的「版本」左对齐。
+					disclosureChevronProgress(c, theme, progress)
+					ui.Text(c, msg.ReleaseNotes()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+				})
 			})
-			ui.Text(c, msg.ReleaseNotes()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
+			return trigger
+		}, func() {
+			ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Scrollbars(true).Focusable().
+				Label(msg.ReleaseNotes()).Children(func() {
+				markdown.View(c, notes, &markdown.Options{
+					Theme: &markdown.Theme{
+						FontSize: hintFontSize, Text: nrgba(theme.TextMuted),
+						Strong: nrgba(theme.Text), BlockSpacing: 0.4,
+					},
+					Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
+				})
+			})
 		})
-	})
-	if !expanded {
-		return
-	}
-	ui.Scroll(c).FillWidth().MaxHeight(updateNotesMaxHeight).Scrollbars(true).Focusable().
-		Label(msg.ReleaseNotes()).Children(func() {
-		markdown.View(c, notes, &markdown.Options{
-			Theme: &markdown.Theme{
-				FontSize: hintFontSize, Text: nrgba(theme.TextMuted),
-				Strong: nrgba(theme.Text), BlockSpacing: 0.4,
-			},
-			Reveal: &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1},
-		})
-	})
 }
 
 func (s *Settings) runtimeVersionGroup(c *ui.Context, theme Theme, msg locales.Messages) {
@@ -320,9 +318,10 @@ func (v *settingsVersions) showFeedback(c *ui.Context) {
 // 用 SVG 而不是 Painter.Line：Draw 回调里拿到的矩形在紧凑行内可能不足
 // 一个像素，手画线会整条消失。
 func disclosureChevron(c *ui.Context, theme Theme, expanded bool) {
-	icon := chevronRightIcon
+	angle := float32(0)
 	if expanded {
-		icon = chevronDownIcon
+		angle = 90
 	}
-	ui.Icon(c, icon).Role(ui.RoleNone).Size(12, 12).Shrink(0).TextColor(nrgba(theme.TextMuted))
+	ui.Icon(c, chevronRightIcon).Role(ui.RoleNone).Size(12, 12).Shrink(0).
+		TextColor(nrgba(theme.TextMuted)).Rotate(angle)
 }
