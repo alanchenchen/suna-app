@@ -44,6 +44,16 @@ func (msgs Messages) EmptyPrompt() string {
 	return Catalog.Format(msgs.locale, "emptyPrompt", nil)
 }
 
+// EmptySubtitle says "Ask anything, or point me at this project."
+// in the language the app shows.
+func EmptySubtitle() string { return In(i18n.Locale()).EmptySubtitle() }
+
+// EmptySubtitle says "Ask anything, or point me at this project."
+// in the language of msgs.
+func (msgs Messages) EmptySubtitle() string {
+	return Catalog.Format(msgs.locale, "emptySubtitle", nil)
+}
+
 // InputPlaceholder says "Message Suna…"
 // in the language the app shows.
 func InputPlaceholder() string { return In(i18n.Locale()).InputPlaceholder() }
@@ -2714,6 +2724,76 @@ func PhaseAfterTool() string { return In(i18n.Locale()).PhaseAfterTool() }
 // in the language of msgs.
 func (msgs Messages) PhaseAfterTool() string {
 	return Catalog.Format(msgs.locale, "phaseAfterTool", nil)
+}
+
+// FlavorPreparing says "{index, select, 0 {Stretching the neurons…} 1 {Warming up the idea oven…} 2 {Lining up the next thought…} other…"
+// in the language the app shows.
+func FlavorPreparing(index string) string { return In(i18n.Locale()).FlavorPreparing(index) }
+
+// FlavorPreparing says "{index, select, 0 {Stretching the neurons…} 1 {Warming up the idea oven…} 2 {Lining up the next thought…} other…"
+// in the language of msgs.
+func (msgs Messages) FlavorPreparing(index string) string {
+	return Catalog.Format(msgs.locale, "flavorPreparing", map[string]any{"index": index})
+}
+
+// FlavorThinking says "{index, select, 0 {Rummaging through memory drawers…} 1 {Sketching a plan in the margins…} 2 {Connecting the dots…"
+// in the language the app shows.
+func FlavorThinking(index string) string { return In(i18n.Locale()).FlavorThinking(index) }
+
+// FlavorThinking says "{index, select, 0 {Rummaging through memory drawers…} 1 {Sketching a plan in the margins…} 2 {Connecting the dots…"
+// in the language of msgs.
+func (msgs Messages) FlavorThinking(index string) string {
+	return Catalog.Format(msgs.locale, "flavorThinking", map[string]any{"index": index})
+}
+
+// FlavorReplying says "{index, select, 0 {Typing with intent…} 1 {Putting thoughts into words…} 2 {Polishing the phrasing…} other {Wri…"
+// in the language the app shows.
+func FlavorReplying(index string) string { return In(i18n.Locale()).FlavorReplying(index) }
+
+// FlavorReplying says "{index, select, 0 {Typing with intent…} 1 {Putting thoughts into words…} 2 {Polishing the phrasing…} other {Wri…"
+// in the language of msgs.
+func (msgs Messages) FlavorReplying(index string) string {
+	return Catalog.Format(msgs.locale, "flavorReplying", map[string]any{"index": index})
+}
+
+// FlavorExecuting says "{index, select, 0 {Getting hands dirty…} 1 {Running the errand…} 2 {Making things happen…} other {Working…}}"
+// in the language the app shows.
+func FlavorExecuting(index string) string { return In(i18n.Locale()).FlavorExecuting(index) }
+
+// FlavorExecuting says "{index, select, 0 {Getting hands dirty…} 1 {Running the errand…} 2 {Making things happen…} other {Working…}}"
+// in the language of msgs.
+func (msgs Messages) FlavorExecuting(index string) string {
+	return Catalog.Format(msgs.locale, "flavorExecuting", map[string]any{"index": index})
+}
+
+// FlavorAfterTool says "{index, select, 0 {Chewing on the results…} 1 {Putting the pieces together…} 2 {Making sense of what came back…"
+// in the language the app shows.
+func FlavorAfterTool(index string) string { return In(i18n.Locale()).FlavorAfterTool(index) }
+
+// FlavorAfterTool says "{index, select, 0 {Chewing on the results…} 1 {Putting the pieces together…} 2 {Making sense of what came back…"
+// in the language of msgs.
+func (msgs Messages) FlavorAfterTool(index string) string {
+	return Catalog.Format(msgs.locale, "flavorAfterTool", map[string]any{"index": index})
+}
+
+// FlavorCompacting says "{index, select, 0 {Tidying the desk…} 1 {Folding notes into a smaller pile…} 2 {Making room for more…} other {C…"
+// in the language the app shows.
+func FlavorCompacting(index string) string { return In(i18n.Locale()).FlavorCompacting(index) }
+
+// FlavorCompacting says "{index, select, 0 {Tidying the desk…} 1 {Folding notes into a smaller pile…} 2 {Making room for more…} other {C…"
+// in the language of msgs.
+func (msgs Messages) FlavorCompacting(index string) string {
+	return Catalog.Format(msgs.locale, "flavorCompacting", map[string]any{"index": index})
+}
+
+// FlavorLoadingSkill says "{index, select, 0 {Opening the toolbox…} 1 {Dusting off a skill…} 2 {Sharpening the tools…} other {Loading skil…"
+// in the language the app shows.
+func FlavorLoadingSkill(index string) string { return In(i18n.Locale()).FlavorLoadingSkill(index) }
+
+// FlavorLoadingSkill says "{index, select, 0 {Opening the toolbox…} 1 {Dusting off a skill…} 2 {Sharpening the tools…} other {Loading skil…"
+// in the language of msgs.
+func (msgs Messages) FlavorLoadingSkill(index string) string {
+	return Catalog.Format(msgs.locale, "flavorLoadingSkill", map[string]any{"index": index})
 }
 
 // TurnWorkedFor says "Worked for {duration}"

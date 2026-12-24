@@ -100,9 +100,14 @@ func (s *Screen) sessionRow(c *ui.Context, theme Theme, msg locales.Messages, in
 	}
 	canAct := s.sidebarOpen && !s.composer.busy()
 	row := ui.Row(c).FillWidth().MinHeight(sessionRowHeight).Radius(6).Gap(6).
-		Padding(sessionRowPadding, 6).AlignItems(ui.Center).Transition(hoverColorTransition)
+		Padding(sessionRowPadding, 6).AlignItems(ui.Center).Transition(ui.ElementTransition{
+		// 选中/悬停的底色即使没有悬停也要平滑变化，所以把位置不纳入，
+		// 只过渡颜色，避免列表切换时行位移动画。
+		Duration: 160 * time.Millisecond, Colors: true, Ease: ui.EaseOut,
+	})
 	if selected {
-		row.Background(nrgba(theme.Background))
+		// 选中行向强调色轻靠一点，而不是纯背景色：在侧栏里更容易一眼定位。
+		row.Background(nrgba(blend(theme.Background, theme.AccentSoft, 0.55)))
 	}
 	row.Children(func() {
 		// 当前会话不置顶，用一条竖线标出位置，

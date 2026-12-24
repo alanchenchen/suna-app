@@ -12,7 +12,7 @@ const (
 	settingsToastErrorTimeout   = 4 * time.Second
 	// Settings tabs have a stable height, so the overlay starts below them even
 	// when their labels shrink in a narrow window.
-	settingsTabsHeight float32 = 28
+	settingsTabsHeight float32 = 34
 	settingsToastTop           = 16 + settingsTabsHeight + 8
 )
 

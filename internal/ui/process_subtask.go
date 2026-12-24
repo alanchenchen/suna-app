@@ -39,6 +39,7 @@ func (v *TimelineView) subtaskRow(c *ui.Context, theme Theme, row Row) {
 	}
 	heading.state = processStatus(msg, status)
 	heading.stateQuiet = status == timeline.ToolDone
+	heading.pulse = status == timeline.ToolRunning
 	// 父行缺失且子行没有任何方向时，不写「状态未知」：
 	// 那只是快照没带父行，不是真的出了问题。
 	if missingParent && status == timeline.ToolUnknown {

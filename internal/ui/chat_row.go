@@ -29,12 +29,13 @@ func replyCopyAction(c *ui.Context, theme Theme, id, text string) {
 		c.After(state.until.Sub(now))
 	}
 	// 悬停整条回复而不是按钮本身：按钮淡出时收不到悬停。
+	// 透明度的变化用 AnimateTo（纯透明度，不动布局），避免悬停时硬切。
 	visible := row.Hovered() || row.Focused() || show
+	target := float32(0.28)
 	if visible {
-		row.Opacity(1)
-	} else {
-		row.Opacity(0.28)
+		target = 1
 	}
+	row.Opacity(row.AnimateTo("copy-opacity", target, ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut, NonMotion: true}))
 	row.Children(func() {
 		button := quietAction(c, theme, msg.CopyReply(), true).Size(28, 28)
 		label, ink := msg.CopyReply(), theme.TextMuted

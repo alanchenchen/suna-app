@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"crypto/sha256"
+	hexenc "encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,6 +42,15 @@ type attachment struct {
 	pasted bool
 	// 缩略图只在进入草稿时解码，与原图一起随草稿释放。
 	thumbnail *ui.Bitmap
+	// key 是附件在草稿里的稳定身份，供进出场过渡识别同一张图。
+	key string
+}
+
+// attachmentKey 是附件的稳定身份：内容哈希，供进出场过渡识别同一张图，
+// 删除其中一张时其余 chip 不会因下标变化被当成新元素。
+func attachmentKey(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hexenc.EncodeToString(sum[:8])
 }
 
 // fromFile 报告附件是否引用原文件而不是落盘。

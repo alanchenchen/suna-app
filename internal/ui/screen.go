@@ -70,10 +70,14 @@ func NewScreen(a *app.App, theme Theme) *Screen {
 	}
 	composer.onResume = screen.resumeRun
 	composer.onSteerRemove = screen.removeSteering
-	// Markdown 链接的相对路径按当前会话的工作目录解析。
+	screen.tl.SetTheme(theme)
+	// Markdown 链接与图片的相对路径按当前会话的工作目录解析。
+	// 预览状态（未连接 Runtime）没有会话，返回空即不解析相对路径。
 	screen.tl.SetCWD(func() string {
-		if current := a.Sessions().Current(); current != nil {
-			return current.CWD
+		if sessions := a.Sessions(); sessions != nil {
+			if current := sessions.Current(); current != nil {
+				return current.CWD
+			}
 		}
 		return ""
 	})
@@ -83,6 +87,7 @@ func NewScreen(a *app.App, theme Theme) *Screen {
 func (s *Screen) SetTheme(theme Theme) {
 	s.theme = theme
 	s.status.theme = theme
+	s.tl.SetTheme(theme)
 }
 
 func (s *Screen) View(c *ui.Context) {
@@ -445,9 +450,7 @@ func (s *Screen) emptyState(c *ui.Context, theme Theme) {
 		// 宠物与引导作为一个整体垂直居中。
 		ui.Column(c).Fill().Padding(0, padding).Center().Children(func() {
 			ui.Column(c).AlignItems(ui.Center).Gap(24).Children(func() {
-				s.pet.SetSize(petSizeEmpty)
-				s.pet.View(c, theme)
-				s.pet.SetSize(petSize)
+				s.petHalo(c, theme)
 				s.modelSetup(c, theme)
 			})
 		})
@@ -459,11 +462,14 @@ func (s *Screen) emptyState(c *ui.Context, theme Theme) {
 		ui.Spacer(c).Grow(1)
 
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(20).Children(func() {
-			s.pet.SetSize(petSizeEmpty)
-			s.pet.View(c, theme)
-			s.pet.SetSize(petSize)
-			ui.Text(c, locales.EmptyPrompt()).FontSize(20).
-				TextColor(nrgba(theme.Text)).TextAlign(ui.Center)
+			s.petHalo(c, theme)
+			ui.Column(c).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Text(c, locales.EmptyPrompt()).FontSize(20).
+					TextColor(nrgba(theme.Text)).TextAlign(ui.Center)
+				// 副标题给第一次打开的人一句具体的下一步，而不是只有一句问候。
+				ui.Text(c, locales.EmptySubtitle()).FontSize(metaFontSize).
+					TextColor(nrgba(theme.TextFaint)).TextAlign(ui.Center)
+			})
 		})
 
 		ui.Spacer(c).Height(24)
@@ -481,6 +487,22 @@ func (s *Screen) emptyState(c *ui.Context, theme Theme) {
 		})
 
 		ui.Spacer(c).Grow(1)
+	})
+}
+
+// petHalo 在空态宠物背后画一层极淡的光晕：让宠物成为画面的视觉中心，
+// 而不是一个悬在白底上的色块。光晕独立绘制，不改变宠物的布局尺寸。
+func (s *Screen) petHalo(c *ui.Context, theme Theme) {
+	ui.Box(c).Size(petSizeEmpty, petSizeEmpty).Shrink(0).Children(func() {
+		ui.Box(c).Role(ui.RoleNone).Absolute().Left(-110).Top(-110).Right(-110).Bottom(-110).
+			RadialGradient(ui.RadialGradient{Radius: 150, Stops: []ui.GradientStop{
+				{Color: nrgba(withAlpha(theme.Accent, 0x2E)), At: 0},
+				{Color: nrgba(withAlpha(theme.Accent, 0x14)), At: 0.42},
+				{Color: nrgba(withAlpha(theme.Accent, 0x00)), At: 1},
+			}})
+		s.pet.SetSize(petSizeEmpty)
+		s.pet.View(c, theme)
+		s.pet.SetSize(petSize)
 	})
 }
 
@@ -512,17 +534,23 @@ func (s *Screen) cwdPicker(c *ui.Context, theme Theme) {
 // 点击只填入输入框，不自动发送：示例是“帮我想开头”的脚手架，
 // 用户通常要改一改再发，直接发送会让人来不及反应。
 func (s *Screen) suggestions(c *ui.Context, theme Theme) {
-	hints := []string{
-		locales.SuggestionProject(),
-		locales.SuggestionCode(),
-		locales.SuggestionNotes(),
+	items := []struct {
+		icon *ui.SVG
+		text string
+	}{
+		{windowFolderIcon, locales.SuggestionProject()},
+		{windowSettingsIcon, locales.SuggestionCode()},
+		{windowSidebarIcon, locales.SuggestionNotes()},
 	}
 	ui.Row(c).FillWidth().Justify(ui.Center).Gap(8).Children(func() {
-		for _, hint := range hints {
-			text := hint
-			chip := actionCursor(ui.ButtonBase(c).Label(text).Disabled(s.composer.busy()), !s.composer.busy()).Padding(7, 12).Radius(14).
-				Background(nrgba(theme.Surface))
+		for _, item := range items {
+			text := item.text
+			chip := actionCursor(ui.ButtonBase(c).Label(text).Disabled(s.composer.busy()), !s.composer.busy()).
+				AlignItems(ui.Center).Gap(6).Padding(7, 12).Radius(14).
+				Background(nrgba(theme.Surface)).Border(1, nrgba(withAlpha(theme.Border, 0xB0))).
+				Transition(hoverColorTransition)
 			chip.Children(func() {
+				ui.Icon(c, item.icon).Role(ui.RoleNone).Size(13, 13).Shrink(0).TextColor(nrgba(theme.TextMuted))
 				ui.Text(c, text).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			})
 			if chip.Clicked() && !s.composer.busy() {

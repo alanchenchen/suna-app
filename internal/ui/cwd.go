@@ -55,7 +55,7 @@ func (s *Screen) currentFolder(c *ui.Context, theme Theme) {
 	msg := locales.In(c.Locale())
 	// 胶囊形状：比裸文字更像可点的控件，但不抢标题栏的注意力。
 	chip := ui.ButtonBase(c).MaxWidthPercent(44).Shrink(1).MinWidth(0).Gap(6).
-		Padding(3, 8).Radius(7).AlignItems(ui.Center).
+		Padding(3, 8).Radius(7).AlignItems(ui.Center).Transition(hoverColorTransition).
 		Role(ui.RoleMenuButton).Label(msg.CwdLabel()).Tooltip(path).
 		Cursor(ui.CursorPointer)
 	chip.Children(func() {

@@ -13,7 +13,11 @@ import (
 
 type TimelineView struct {
 	md     markdown.Options
+	theme  Theme
 	viewer imageViewer
+	// images 是 Markdown 图片的解码位图缓存，按绝对路径作键；
+	// 只在 UI 线程读写，切会话时清空。
+	images map[string]*mdImage
 	// 只在 UI 线程读写。
 	cwd func() string
 	// locale 是当前界面语言，供链接右键菜单取文案。
@@ -68,6 +72,23 @@ func NewTimelineView() *TimelineView {
 	}
 }
 
+// SetTheme 按当前配色更新 Markdown 主题：回复的样式跟随窗口明暗，
+// 不改变解析或流式节奉。
+func (v *TimelineView) SetTheme(theme Theme) {
+	v.theme = theme
+	v.md.Theme = assistantMarkdownTheme(theme)
+	// 独立成段的图片由自定义块接管：默认渲染的图片不能点击放大。
+	if v.md.Block == nil {
+		v.md.Block = v.markdownImageBlock
+	}
+	if v.md.Code == nil {
+		v.md.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){
+			"diff":  v.diffCodeBlock,
+			"patch": v.diffCodeBlock,
+		}
+	}
+}
+
 func (v *TimelineView) SetCWD(cwd func() string) {
 	v.cwd = cwd
 	onLink, menu := mdLinkOptions(func() string { return v.locale }, cwd, func(target string) {
@@ -87,6 +108,9 @@ func (v *TimelineView) resetHistory() {
 	v.visibleRows, v.historyRows = 0, 0
 	v.loadEarlier = false
 	clear(v.expanded)
+	// 换会话后相对路径可能指向别的文件，旧缓存不能复用；位图占内存，
+	// 也在这里一起释放。
+	clear(v.images)
 	v.historySource, v.historyRevision, v.entries, v.rows = nil, 0, nil, nil
 }
 
@@ -243,8 +267,11 @@ func enterTransition() ui.ElementTransition {
 func (v *TimelineView) userRow(c *ui.Context, theme Theme, entry *timeline.Entry) {
 	ui.Row(c).Key(entry.ID).FillWidth().Padding(0, 0, 18, 0).
 		Transition(enterTransition()).Justify(ui.End).Children(func() {
-		ui.Column(c).MaxWidthPercent(userBubbleWidth).Padding(10, 14).Radius(12).
-			Background(nrgba(theme.Surface)).Gap(8).Children(func() {
+		ui.Column(c).MaxWidthPercent(userBubbleWidth).Padding(10, 14).Radius(14).
+			Background(nrgba(theme.Surface)).
+			// 极淡的描边与投影：气泡从背景里轻轻浮起，不至于像一块平贴的灰布。
+			Border(1, nrgba(withAlpha(theme.Border, 0xCC))).
+			Shadow(0, 1, 3, 0, nrgba(theme.Shadow)).Gap(8).Children(func() {
 			// 快照的 Parts 与实时 UserParts 同形：都用结构化块，
 			// 不再从 Content 字符串里拆媒体摘要。
 			parts := entry.UserParts
@@ -289,7 +316,7 @@ func (v *TimelineView) assistantRow(c *ui.Context, theme Theme, entry *timeline.
 		if entry.Text == "" && turnDuration == nil {
 			return
 		}
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Transition(replyTailTransition).Children(func() {
 			if turnDuration != nil {
 				renderTurnDurationInline(c, theme, turnDuration)
 			} else {

@@ -7,10 +7,11 @@ import (
 )
 
 // 用同一套单色线条绘制类别图标，不依赖 emoji 或图标字体。
-func processIcon(c *ui.Context, category processCategory, ink color.NRGBA) {
+func processIcon(c *ui.Context, category processCategory, ink color.NRGBA, pulse bool) {
 	ui.Box(c).Size(15, 15).Shrink(0).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
 		const scale = 1.25
 		fg := nrgba(ink)
+		fg = fg.Alpha(float32(pulseAlpha(p, pulse)) / 255)
 		line := func(x1, y1, x2, y2 float32) { p.Line(r.X+x1*scale, r.Y+y1*scale, r.X+x2*scale, r.Y+y2*scale, 1.5, fg) }
 		box := func(x, y, w, h, radius float32) {
 			p.Stroke(ui.Rect{X: r.X + x*scale, Y: r.Y + y*scale, W: w * scale, H: h * scale}, fg, radius*scale, 1.5)

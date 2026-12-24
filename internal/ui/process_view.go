@@ -32,6 +32,8 @@ type processHeading struct {
 	// mono 用等宽字体渲染标题：分组内的命令用原文做标题，
 	// 等宽才能看出命令结构，也和下面的完整命令块一致。
 	mono bool
+	// pulse 表示行首图形正在“运行中”：呼吸脉动，提示还在进行。
+	pulse bool
 }
 
 // processLead 是行首的视觉标记。
@@ -113,7 +115,7 @@ func processHeadingRowContent(c *ui.Context, theme Theme, category processCatego
 	showElapsed := heading.elapsed != "" && (heading.elapsedLive || expanded)
 	row = row.AlignSelf(ui.Start).MaxWidthPercent(100).Justify(ui.Start).AlignItems(ui.Center).Gap(7).Padding(2, 4, 2, 0)
 	row.Children(func() {
-		processLeadMark(c, category, ink, lead)
+		processLeadMark(c, category, ink, lead, heading.pulse)
 		processHeadingText(c, heading.title, metaFontSize, theme.TextMuted, heading.mono).Shrink(3)
 		for _, tag := range heading.delta {
 			tint := theme.Success
@@ -141,14 +143,17 @@ func processHeadingRowContent(c *ui.Context, theme Theme, category processCatego
 	return row
 }
 
-func processLeadMark(c *ui.Context, category processCategory, ink color.NRGBA, lead processLead) {
+func processLeadMark(c *ui.Context, category processCategory, ink color.NRGBA, lead processLead, pulse bool) {
 	switch lead {
 	case leadIcon:
-		processIcon(c, category, ink)
+		processIcon(c, category, ink, pulse)
 	case leadBar:
 		// 竖线随行高拉伸，2px 宽、居中于图标列；颜色来自状态。
 		ui.Box(c).Role(ui.RoleNone).Width(15).Shrink(0).AlignSelf(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y, W: 2, H: r.H}, nrgba(ink), 1)
+			a := pulseAlpha(p, pulse)
+			c := ink
+			c.A = uint8(uint16(ink.A) * uint16(a) / 255)
+			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y, W: 2, H: r.H}, nrgba(c), 1)
 		})
 	}
 }
@@ -207,6 +212,7 @@ func reasoningHeading(msg locales.Messages, entry *timeline.Entry, now time.Time
 	}
 	// 思考行没有目标信息，时间就是它唯一的进度信号，收起时也要看得到。
 	heading.elapsedLive = true
+	heading.pulse = entry.Streaming
 	return heading
 }
 
@@ -339,6 +345,7 @@ func (v *TimelineView) skillRow(c *ui.Context, theme Theme, entry *timeline.Entr
 	}
 	heading := processHeading{title: label, state: state, elapsed: toolElapsed(c, msg, entry)}
 	heading.elapsedLive = status == timeline.ToolRunning
+	heading.pulse = status == timeline.ToolRunning
 	// 技能行也能展开：路径与来源范围在参数里，看不到就只能猜。
 	var details func()
 	if fields := toolDetailFields(msg, entry); len(fields) > 0 {
@@ -364,6 +371,7 @@ func toolHeading(c *ui.Context, tool *timeline.Entry) processHeading {
 	// 成功静默：一轮里绝大多数行都是完成，逐行写会把异常淹没。
 	// 异常（失败、拒绝、等待、执行中、未知）仍带文字。
 	h.stateQuiet = tool.ToolStatus == timeline.ToolDone
+	h.pulse = tool.ToolStatus == timeline.ToolRunning
 	// 收起的行不占耗时，只留成功的（已进展开）；但失败要能看出
 	// 是 3 秒报错还是 60 秒超时。等待用户不在其中：那是等人，不是在跑。
 	h.elapsedLive = tool.ToolStatus != timeline.ToolDone && tool.ToolStatus != timeline.ToolGuard &&

@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/alanchenchen/suna-app/internal/app"
 	"github.com/alanchenchen/suna-app/internal/protocol"
@@ -195,7 +196,10 @@ func (s *Settings) runBackground(work func(context.Context) func()) {
 
 func (s *Settings) tabs(c *ui.Context) {
 	msg := locales.In(c.Locale())
-	ui.Row(c).FillWidth().Height(settingsTabsHeight).Role(ui.RoleTabList).Gap(6).Children(func() {
+	// 分段式页签：外框是一个细描边的胶囊，选中项换到高亮底并带淡投影，
+	// 让“我在哪一页”比单纯变色更明确。容器本身不拦截点击。
+	ui.Row(c).FillWidth().Height(settingsTabsHeight).Role(ui.RoleTabList).Gap(2).
+		Padding(3).Radius(11).Background(nrgba(s.theme.Surface)).Border(1, nrgba(s.theme.Border)).Children(func() {
 		s.tabButton(c, s.theme, SettingsGeneral, msg.SettingsGeneral())
 		s.tabButton(c, s.theme, SettingsModels, msg.SettingsModels())
 		s.tabButton(c, s.theme, SettingsAdvanced, msg.SettingsAdvanced())
@@ -205,9 +209,13 @@ func (s *Settings) tabs(c *ui.Context) {
 
 func (s *Settings) tabButton(c *ui.Context, theme Theme, tab SettingsTab, label string) {
 	selected := s.tab == tab
-	button := quietTextAction(c, theme, label, !selected && !s.busy && !s.workspace.picking).Role(ui.RoleTab).AccessSelected(selected)
+	enabled := !selected && !s.busy && !s.workspace.picking
+	button := quietTextAction(c, theme, label, enabled).Role(ui.RoleTab).AccessSelected(selected)
+	button.Grow(1).Justify(ui.Center).Radius(8)
 	if selected {
-		button.Background(nrgba(theme.AccentSoft)).DimDisabled(false)
+		button.Background(nrgba(theme.SurfaceRaised)).DimDisabled(false).
+			Shadow(0, 1, 5, 0, nrgba(theme.Shadow)).
+			Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Colors: true, Shadows: true, Ease: ui.EaseOut})
 	}
 	if button.Clicked() {
 		s.tab, s.err = tab, ""

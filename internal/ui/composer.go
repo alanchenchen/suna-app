@@ -203,11 +203,9 @@ func (c *Composer) ViewWithDrag(ctx *ui.Context, theme Theme, run *timeline.Run,
 	blocked := c.inputBlocked(run, decision != nil) && form != decisionAnswer
 
 	ui.Column(ctx).FillWidth().Gap(10).Padding(0, padding).Children(func() {
-		card := ui.Column(ctx).FillWidth().Shrink(0).MinHeight(composerHeight).Radius(composerRadius).
-			Background(nrgba(c.cardBackground(theme, decision != nil))).
-			Border(1, nrgba(c.cardBorder(theme, decision != nil))).
-			// 柔和投影：让输入框从背景里浮起来，而不是贴在上面。
-			Shadow(0, 4, 14, 0, nrgba(theme.Shadow))
+		// 卡片底色、描边与阴影随聚焦/决策/拖拽状态平滑过渡：
+		// 聚焦时带一层极淡的强调色光晕，让输入区更有“呼吸感”。
+		card := ui.Column(ctx).FillWidth().Shrink(0).MinHeight(composerHeight).Radius(composerRadius)
 		// 决策区与输入区同属一张卡：把决策的标题与处理中状态
 		// 挂在这张卡上，屏幕阅读器与测试都能定位到。
 		if decision != nil {
@@ -230,6 +228,11 @@ func (c *Composer) ViewWithDrag(ctx *ui.Context, theme Theme, run *timeline.Run,
 				c.acceptDrop(dropped)
 			}
 		}
+		focused := typable && card.FocusWithin()
+		card.Background(nrgba(c.cardBackground(theme, decision != nil, focused))).
+			Border(1, nrgba(c.cardBorder(theme, decision != nil, focused))).
+			// 柔和投影：让输入框从背景里浮起来，而不是贴在上面。
+			Shadow(0, 4, 14, 0, nrgba(c.cardShadow(theme, decision != nil, focused)))
 
 		card.Children(func() {
 			if decision != nil {
@@ -293,30 +296,45 @@ func (c *Composer) addImages(images []attachment) {
 			continue
 		}
 		image.thumbnail = decodeDraftThumb(image.Data)
+		image.key = attachmentKey(image.Data)
 		c.attachments = append(c.attachments, image)
 	}
 }
 
-// cardBackground 返回卡片底色；拖拽悬停或决策时用 accent 极淡着色。
-func (c *Composer) cardBackground(theme Theme, decision bool) color.NRGBA {
+// cardBackground 返回卡片底色；拖拽悬停、决策或聚焦时用 accent 极淡着色。
+func (c *Composer) cardBackground(theme Theme, decision, focused bool) color.NRGBA {
 	if c.dragOver {
 		return blend(theme.SurfaceRaised, theme.AccentSoft, 0.7)
 	}
 	if decision {
 		return blend(theme.SurfaceRaised, theme.AccentSoft, 0.5)
 	}
+	if focused {
+		return blend(theme.SurfaceRaised, theme.AccentSoft, 0.22)
+	}
 	return theme.SurfaceRaised
 }
 
-// cardBorder 返回卡片描边；拖拽悬停或决策时用 accent 强调。
-func (c *Composer) cardBorder(theme Theme, decision bool) color.NRGBA {
+// cardBorder 返回卡片描边；拖拽悬停、决策或聚焦时用 accent 强调。
+func (c *Composer) cardBorder(theme Theme, decision, focused bool) color.NRGBA {
 	if c.dragOver {
 		return theme.Accent
 	}
 	if decision {
 		return blend(theme.Border, theme.Accent, 0.7)
 	}
+	if focused {
+		return blend(theme.Border, theme.Accent, 0.45)
+	}
 	return theme.Border
+}
+
+// cardShadow 返回卡片投影色；聚焦与决策时带一层极淡的 accent 光晕。
+func (c *Composer) cardShadow(theme Theme, decision, focused bool) color.NRGBA {
+	if decision || focused || c.dragOver {
+		return blend(theme.Shadow, withAlpha(theme.Accent, 0x30), 0.7)
+	}
+	return theme.Shadow
 }
 
 func (c *Composer) attachmentChips(ctx *ui.Context, theme Theme) {
@@ -332,8 +350,12 @@ func (c *Composer) attachmentChips(ctx *ui.Context, theme Theme) {
 
 func (c *Composer) attachmentChip(ctx *ui.Context, theme Theme, index int) {
 	image := c.attachments[index]
-	chip := ui.Column(ctx).Gap(4).Padding(6).Radius(8).
-		Background(nrgba(theme.Surface)).AlignItems(ui.Center)
+	key := image.key
+	if key == "" {
+		key = image.Name
+	}
+	chip := ui.Column(ctx).Key(key).Gap(4).Padding(6).Radius(8).
+		Background(nrgba(theme.Surface)).AlignItems(ui.Center).Transition(chipTransition)
 	chip.Children(func() {
 		if !drawThumb(ctx, theme, image.thumbnail, draftThumbSide) {
 			ui.Text(ctx, truncateName(image.Name, 12)).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
@@ -630,6 +652,7 @@ func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, b
 	}
 
 	if run.Active() {
+		msg := locales.In(ctx.Locale())
 		// 等用户决策不是在后台工作：卡片已明确解释下一步，
 		// 这里不再转圈，也不计时（快照只有 phase，实时事件才有 stage）。
 		if run.Stage == timeline.StageAsk || run.Stage == timeline.StageGuard ||
@@ -637,13 +660,51 @@ func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, b
 			ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			return
 		}
-		ui.Row(ctx).Gap(7).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(ctx).FontSize(hintFontSize).TextColor(nrgba(theme.Accent)).Label(label)
-			ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+		// 阶段图形替代通用 spinner：每个阶段有自己的小动画。
+		// 趣味文案是主标签之外的补充，随时间轮换，不改变无障碍进度名。
+		// 都允许收缩：窄窗口下先把补充文案省略，主标签仍完整可读。
+		stage := runStage(run)
+		pulse := statusFlavorPulse(ctx, run)
+		ui.Row(ctx).Gap(7).AlignItems(ui.Center).FillWidth().Children(func() {
+			statusGlyph(ctx, theme, stage, label, pulse)
+			// 主标签不再是纯次要灰字：向强调色轻推一点，状态行在余光里能看见。
+			ui.Text(ctx, label).FontSize(hintFontSize).
+				TextColor(nrgba(blend(theme.TextMuted, theme.Accent, 0.35))).Shrink(0)
+			if flavor := statusFlavor(ctx, msg, stage, run); flavor != "" {
+				// 文案轮换时用数字滚动（翻牌）过渡：相同的前缀/后缀不动，
+				// 只把变化的字符上下滚动，像翻页钟一样换句。
+				ui.Text(ctx, "· "+flavor).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint)).
+					Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").
+					ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.EaseOut}})
+			}
 		})
 		return
 	}
 	ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
+}
+
+// statusFlavorPulse 返回趣味文案刚换句时的图形脉冲（1→0），
+// 并在脉冲期间安排重画，使缩放连续；ReduceMotion、无阶段起点或
+// 未知阶段时为 0，不额外排帧。
+func statusFlavorPulse(c *ui.Context, run *timeline.Run) float32 {
+	if run == nil || run.StageStartedAt.IsZero() || c.Preferences().ReduceMotion {
+		return 0
+	}
+	if stageFlavors(locales.In(c.Locale()), run.Stage)[0] == "" {
+		return 0
+	}
+	elapsed := c.Now().Sub(run.StageStartedAt)
+	if elapsed < 0 {
+		return 0
+	}
+	into := elapsed % statusFlavorEvery
+	if into >= statusFlavorPulseTime {
+		return 0
+	}
+	// 刚换句：先满后衰，给换句一个可感知但克制的微动。
+	p := 1 - float32(into)/float32(statusFlavorPulseTime)
+	c.After(30 * time.Millisecond)
+	return p * p
 }
 
 // runStatusLabel 把 run 状态翻译成一句话。
