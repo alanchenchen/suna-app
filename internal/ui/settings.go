@@ -32,6 +32,13 @@ func segmentedTab(c *ui.Context, theme Theme, label string, enabled, selected bo
 	return button
 }
 
+// inlineSegmented 是字段行里的紧凑分段选择器（外观、语言），不占整行高度，
+// 和左侧字段名同一行，读起来是“设置项的值”而不是一级导航。
+func inlineSegmented(c *ui.Context, theme Theme, children func()) ui.Element {
+	return ui.Row(c).Gap(2).Padding(2).Radius(9).Background(nrgba(theme.Surface)).
+		Border(1, nrgba(theme.Border)).Shrink(0).Children(children)
+}
+
 // SettingsTab 是设置窗口的页签。
 type SettingsTab uint8
 
@@ -251,8 +258,7 @@ func (s *Settings) languageField(c *ui.Context, theme Theme) {
 		current := c.Locale()
 		options := languageOptions()
 		// 语言选项也用分段选择器，与页签、外观保持同一种选中样式。
-		ui.Row(c).Gap(2).Padding(2).Radius(9).Background(nrgba(theme.Surface)).
-			Border(1, nrgba(theme.Border)).Shrink(0).Children(func() {
+		inlineSegmented(c, theme, func() {
 			for _, option := range options {
 				lang := option
 				selected := current == lang.Tag

@@ -55,6 +55,10 @@ func (t *Timeline) handleSkillLoad(data []byte) {
 			t.pendingSkills = make(map[string]string)
 		}
 		t.pendingSkills[name] = e.ID
+		// Runtime 不发送 phase=skill：技能加载需要由通知驱动展示阶段。
+		if t.run == nil || t.run.Active() {
+			t.setStage(StageSkill, now)
+		}
 	}
 }
 

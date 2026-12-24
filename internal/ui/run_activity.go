@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math/rand"
 	"time"
 
 	"github.com/alanchenchen/suna-app/internal/protocol"
@@ -29,7 +30,12 @@ const (
 	cupTransition = 260 * time.Millisecond
 	// cupFrame 是过渡与脉冲期间的重绘间隔（约 60fps）。
 	cupFrame = 16 * time.Millisecond
+	// statusDoneLinger 是完成后“茶泡好了”状态行停留的时长；过后恢复安静。
+	statusDoneLinger = 6 * time.Second
 )
+
+// uiStageDone 是任务完成后的短暂收尾状态，不是 protocol 的阶段，只用于状态行展示。
+const uiStageDone timeline.Stage = "done"
 
 // 茶杯各子动画的周期。
 const (
@@ -78,6 +84,9 @@ func cupTarget(stage timeline.Stage) cupParams {
 	case timeline.StageCancelling:
 		// 放凉：蒸汽渐弱。
 		p.steam, p.glow = 0.06, 0.15
+	case uiStageDone:
+		// 茶泡好了：余温还在，轻轻冒一缕汽。
+		p.steam, p.dip, p.sugar, p.glow = 0.18, 0.35, 0.25, 0.55
 	}
 	return p
 }
@@ -229,47 +238,104 @@ func glyphPhase(now time.Time, period time.Duration) float32 {
 // stageFlavors 返回某阶段轮换的三句趣味补充文案；未知阶段没有。
 //
 // 只做气氛补充，不改变主标签：屏幕阅读器与占位时间仍由主标签承担。
-func stageFlavors(msg locales.Messages, stage timeline.Stage) [3]string {
+func stageFlavors(msg locales.Messages, stage timeline.Stage) [6]string {
+	pick := func(f func(string) string) [6]string {
+		return [6]string{f("0"), f("1"), f("2"), f("3"), f("4"), f("5")}
+	}
 	switch stage {
 	case timeline.StageWaitingModel:
-		return [3]string{msg.FlavorPreparing("0"), msg.FlavorPreparing("1"), msg.FlavorPreparing("2")}
+		return pick(msg.FlavorPreparing)
 	case timeline.StageReasoning:
-		return [3]string{msg.FlavorThinking("0"), msg.FlavorThinking("1"), msg.FlavorThinking("2")}
+		return pick(msg.FlavorThinking)
 	case timeline.StageReplying:
-		return [3]string{msg.FlavorReplying("0"), msg.FlavorReplying("1"), msg.FlavorReplying("2")}
+		return pick(msg.FlavorReplying)
 	case timeline.StageTool:
-		return [3]string{msg.FlavorExecuting("0"), msg.FlavorExecuting("1"), msg.FlavorExecuting("2")}
+		return pick(msg.FlavorExecuting)
 	case timeline.StageWaitingAfterTool:
-		return [3]string{msg.FlavorAfterTool("0"), msg.FlavorAfterTool("1"), msg.FlavorAfterTool("2")}
+		return pick(msg.FlavorAfterTool)
 	case timeline.StageCompact:
-		return [3]string{msg.FlavorCompacting("0"), msg.FlavorCompacting("1"), msg.FlavorCompacting("2")}
+		return pick(msg.FlavorCompacting)
 	case timeline.StageSkill:
-		return [3]string{msg.FlavorLoadingSkill("0"), msg.FlavorLoadingSkill("1"), msg.FlavorLoadingSkill("2")}
+		return pick(msg.FlavorLoadingSkill)
+	case timeline.StageCancelling:
+		return pick(msg.FlavorCancelling)
+	case uiStageDone:
+		return pick(msg.FlavorDone)
 	}
-	return [3]string{}
+	return [6]string{}
 }
 
-// statusFlavor 选当前应显示的趣味文案，并按阶段内已过去的时间轮换。
-//
-// 阶段起点来自 Runtime 的实时阶段切换；快照没有起点时不轮换，
-// 只展示第一句，避免用错误的时间计算。
-func statusFlavor(c *ui.Context, msg locales.Messages, stage timeline.Stage, run *timeline.Run) string {
+// flavorOrder 按阶段起点固定一个顺序（洗牌）：同一次阶段里每帧一致，
+// 不同次进入同一阶段时顺序不同。
+func flavorOrder(start time.Time, n int) []int {
+	order := make([]int, n)
+	for i := range order {
+		order[i] = i
+	}
+	if n <= 1 || start.IsZero() {
+		return order
+	}
+	r := rand.New(rand.NewSource(start.UnixNano()))
+	r.Shuffle(n, func(i, j int) { order[i], order[j] = order[j], order[i] })
+	return order
+}
+
+// rotatingFlavor 按起点轮换阶段文案；start 为零时固定第一句不轮换。
+func rotatingFlavor(c *ui.Context, msg locales.Messages, stage timeline.Stage, start time.Time) string {
 	phrases := stageFlavors(msg, stage)
-	if phrases[0] == "" || run == nil {
+	if phrases[0] == "" {
 		return ""
 	}
-	var elapsed time.Duration
-	if !run.StageStartedAt.IsZero() {
-		elapsed = c.Now().Sub(run.StageStartedAt)
-		if elapsed < 0 {
-			elapsed = 0
-		}
-		remaining := statusFlavorEvery - elapsed%statusFlavorEvery
-		c.After(remaining)
+	if start.IsZero() {
+		return phrases[0]
 	}
-	idx := int(elapsed/statusFlavorEvery) % len(phrases)
-	if idx >= len(phrases) {
-		idx = 0
+	elapsed := c.Now().Sub(start)
+	if elapsed < 0 {
+		elapsed = 0
 	}
-	return phrases[idx]
+	remaining := statusFlavorEvery - elapsed%statusFlavorEvery
+	c.After(remaining)
+	order := flavorOrder(start, len(phrases))
+	cycle := flavorCycle(c.Now(), start)
+	return phrases[order[cycle%len(phrases)]]
+}
+
+// flavorCycle 是阶段起点以来换句的次数。
+func flavorCycle(now, start time.Time) int {
+	if start.IsZero() {
+		return 0
+	}
+	elapsed := now.Sub(start)
+	if elapsed < 0 {
+		return 0
+	}
+	return int(elapsed / statusFlavorEvery)
+}
+
+// flavorPulse 返回换句瞬间的图形脉冲（1→0）；无起点或 ReduceMotion 时为 0。
+func flavorPulse(c *ui.Context, msg locales.Messages, stage timeline.Stage, start time.Time) float32 {
+	if start.IsZero() || c.Preferences().ReduceMotion {
+		return 0
+	}
+	if stageFlavors(msg, stage)[0] == "" {
+		return 0
+	}
+	elapsed := c.Now().Sub(start)
+	if elapsed < 0 {
+		return 0
+	}
+	into := elapsed % statusFlavorEvery
+	if into >= statusFlavorPulseTime {
+		return 0
+	}
+	c.After(30 * time.Millisecond)
+	p := 1 - float32(into)/float32(statusFlavorPulseTime)
+	return p * p
+}
+
+func statusFlavor(c *ui.Context, msg locales.Messages, stage timeline.Stage, run *timeline.Run) string {
+	if run == nil {
+		return ""
+	}
+	return rotatingFlavor(c, msg, stage, run.StageStartedAt)
 }

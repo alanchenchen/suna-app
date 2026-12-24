@@ -652,7 +652,6 @@ func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, b
 	}
 
 	if run.Active() {
-		msg := locales.In(ctx.Locale())
 		// 等用户决策不是在后台工作：卡片已明确解释下一步，
 		// 这里不再转圈，也不计时（快照只有 phase，实时事件才有 stage）。
 		if run.Stage == timeline.StageAsk || run.Stage == timeline.StageGuard ||
@@ -660,51 +659,34 @@ func (c *Composer) statusLine(ctx *ui.Context, theme Theme, run *timeline.Run, b
 			ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 			return
 		}
-		// 阶段图形替代通用 spinner：每个阶段有自己的小动画。
-		// 趣味文案是主标签之外的补充，随时间轮换，不改变无障碍进度名。
-		// 都允许收缩：窄窗口下先把补充文案省略，主标签仍完整可读。
-		stage := runStage(run)
-		pulse := statusFlavorPulse(ctx, run)
-		ui.Row(ctx).Gap(7).AlignItems(ui.Center).FillWidth().Children(func() {
-			statusGlyph(ctx, theme, stage, label, pulse)
-			// 主标签不再是纯次要灰字：向强调色轻推一点，状态行在余光里能看见。
-			ui.Text(ctx, label).FontSize(hintFontSize).
-				TextColor(nrgba(blend(theme.TextMuted, theme.Accent, 0.35))).Shrink(0)
-			if flavor := statusFlavor(ctx, msg, stage, run); flavor != "" {
-				// 文案轮换时用数字滚动（翻牌）过渡：相同的前缀/后缀不动，
-				// 只把变化的字符上下滚动，像翻页钟一样换句。
-				ui.Text(ctx, "· "+flavor).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint)).
-					Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").
-					ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.EaseOut}})
-			}
-		})
+		statusRow(ctx, theme, runStage(run), label, run.StageStartedAt)
 		return
 	}
 	ui.Text(ctx, label).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint))
 }
 
-// statusFlavorPulse 返回趣味文案刚换句时的图形脉冲（1→0），
-// 并在脉冲期间安排重画，使缩放连续；ReduceMotion、无阶段起点或
-// 未知阶段时为 0，不额外排帧。
-func statusFlavorPulse(c *ui.Context, run *timeline.Run) float32 {
-	if run == nil || run.StageStartedAt.IsZero() || c.Preferences().ReduceMotion {
-		return 0
-	}
-	if stageFlavors(locales.In(c.Locale()), run.Stage)[0] == "" {
-		return 0
-	}
-	elapsed := c.Now().Sub(run.StageStartedAt)
-	if elapsed < 0 {
-		return 0
-	}
-	into := elapsed % statusFlavorEvery
-	if into >= statusFlavorPulseTime {
-		return 0
-	}
-	// 刚换句：先满后衰，给换句一个可感知但克制的微动。
-	p := 1 - float32(into)/float32(statusFlavorPulseTime)
-	c.After(30 * time.Millisecond)
-	return p * p
+// statusRow 是进行中/收尾状态行的统一画法：茶杯图形 + 主标签 + 轮换的趣味文案。
+// 压缩等待和完成后的短暂状态也走这里，保证体感一致。
+func statusRow(ctx *ui.Context, theme Theme, stage timeline.Stage, label string, start time.Time) {
+	msg := locales.In(ctx.Locale())
+	pulse := flavorPulse(ctx, msg, stage, start)
+	ui.Row(ctx).Gap(7).AlignItems(ui.Center).FillWidth().Children(func() {
+		statusGlyph(ctx, theme, stage, label, pulse)
+		// 主标签不再是纯次要灰字：向强调色轻推一点，状态行在余光里能看见。
+		ui.Text(ctx, label).FontSize(hintFontSize).
+			TextColor(nrgba(blend(theme.TextMuted, theme.Accent, 0.35))).Shrink(0)
+		if flavor := rotatingFlavor(ctx, msg, stage, start); flavor != "" {
+			// 文案轮换时用数字滚动（翻牌）过渡：相同的前缀/后缀不动，
+			// 只把变化的字符上下滚动，像翻页钟一样换句；每次换句交替上下、
+			// 带一点弹簧回落，翻牌更有节奏。
+			down := flavorCycle(ctx.Now(), start)%2 == 1
+			flip := ui.ContentTransition{Numeric: true, Down: down,
+				Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.18}}}
+			ui.Text(ctx, "· "+flavor).FontSize(hintFontSize).TextColor(nrgba(theme.TextFaint)).
+				Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").
+				ContentTransition(flip)
+		}
+	})
 }
 
 // runStatusLabel 把 run 状态翻译成一句话。

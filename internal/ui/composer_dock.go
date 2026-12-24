@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/alanchenchen/suna-app/internal/protocol"
 	"github.com/alanchenchen/suna-app/internal/timeline"
 	"github.com/alanchenchen/suna-app/locales"
@@ -49,11 +51,42 @@ func (s *Screen) liveTail(theme Theme) func(*ui.Context) {
 	// 等用户决策时卡片自己说明状态，这里不再画一行空进度。
 	waiting := run != nil && (run.Stage == timeline.StageAsk || run.Stage == timeline.StageGuard ||
 		run.Phase == protocol.AgentRunPhaseAsk || run.Phase == protocol.AgentRunPhaseGuard)
+	if waiting {
+		return nil
+	}
+	// 记下实时看到的活动 run：只有亲眼看着跑完的才播放完成收尾。
+	if run != nil && run.Active() {
+		s.activeRun = run.ID
+	}
+	done := run != nil && run.State == protocol.AgentRunDone
+	if done && !compactBlocking(state) {
+		if s.doneRun != run.ID {
+			s.doneRun = run.ID
+			if s.activeRun == run.ID {
+				s.doneAt = time.Now()
+			}
+		}
+		if !s.doneLingerActive() {
+			return nil
+		}
+	}
 	// 失败与取消也要显示结束状态，所以不能只看 run.Active()。
-	if waiting || ((run == nil || run.State == protocol.AgentRunDone) && !compactBlocking(state)) {
+	if run == nil && !compactBlocking(state) {
 		return nil
 	}
 	return func(c *ui.Context) {
+		if done && !compactBlocking(state) {
+			// 收尾状态只在停留期内展示；过后收起，不把完成永久挂在底部。
+			remaining := s.doneLingerRemaining(c.Now())
+			if remaining <= 0 {
+				s.doneAt = time.Time{}
+				c.After(time.Millisecond)
+				return
+			}
+			c.After(remaining)
+			statusRow(c, theme, uiStageDone, locales.In(c.Locale()).PhaseDone(), s.doneAt)
+			return
+		}
 		ui.Column(c).FillWidth().Gap(4).Padding(3, 0).Children(func() {
 			blocked := s.composer.inputBlocked(run, tl.Interaction() != nil) || s.updater.blocksNewWork()
 			if runStatusFailed(run) {
@@ -68,12 +101,43 @@ func (s *Screen) liveTail(theme Theme) func(*ui.Context) {
 					}
 				}
 				failedRunStatus(c, theme, run, blocked, control != nil && control.ResumePending(run), resume)
-			} else if !compactBlocking(state) || (run != nil && run.Active() && run.Stage != timeline.StageCompact && run.Phase != protocol.AgentRunPhaseCompact) {
+			} else if compactBlocking(state) {
+				// 阻塞式压缩（手动 / 硬上限）也走同一套状态行：茶杯 + 阶段标签 + 趣味文案。
+				msg := locales.In(c.Locale())
+				receivedAt := tl.CompactReceivedAt()
+				label, ticking := compactWaitLabel(msg, state, receivedAt, c.Now())
+				if ticking {
+					c.After(time.Second)
+				}
+				if label != "" {
+					compactStart := receivedAt
+					if compactStart.IsZero() {
+						compactStart = c.Now()
+					}
+					statusRow(c, theme, timeline.StageCompact, label, compactStart)
+				}
+			} else {
 				s.composer.statusLine(c, theme, run, blocked)
-			}
-			if label := compactWaitStatus(c, locales.In(c.Locale()), state, s.app.Timeline().CompactReceivedAt()); label != "" {
-				ui.Text(c, label).Role(ui.RoleStatus).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+				if label := compactWaitStatus(c, locales.In(c.Locale()), state, s.app.Timeline().CompactReceivedAt()); label != "" {
+					ui.Text(c, label).Role(ui.RoleStatus).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
+				}
 			}
 		})
 	}
+}
+
+// doneLingerActive 报告本轮完成后的收尾状态是否仍在展示期。
+func (s *Screen) doneLingerActive() bool {
+	return s.doneRun != "" && !s.doneAt.IsZero()
+}
+
+func (s *Screen) doneLingerRemaining(now time.Time) time.Duration {
+	if !s.doneLingerActive() {
+		return 0
+	}
+	remaining := statusDoneLinger - now.Sub(s.doneAt)
+	if remaining < 0 {
+		remaining = 0
+	}
+	return remaining
 }

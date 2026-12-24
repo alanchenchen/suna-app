@@ -40,7 +40,7 @@ func TestRunActivityGlyphAndFlavor(t *testing.T) {
 		}
 	}
 	// 未知阶段只有通用图形，不编造趣味文案。
-	if got := stageFlavors(msg, ""); got != ([3]string{}) {
+	if got := stageFlavors(msg, ""); got != ([6]string{}) {
 		t.Fatalf("unknown stage got flavors %q", got)
 	}
 	// 等用户决策的阶段只给一行文字，不转为进度图形。
@@ -59,19 +59,22 @@ func TestRunActivityFlavorRotates(t *testing.T) {
 	run := &timeline.Run{State: protocol.AgentRunRunning, Stage: timeline.StageReasoning, CanControl: true}
 	run.StageStartedAt = start
 	flavors := stageFlavors(locales.In("en"), timeline.StageReasoning)
-	for _, tc := range []struct {
+	// 同一阶段起点下顺序固定（洗牌）；换句时按这个顺序轮换，并循环回到开头。
+	order := flavorOrder(start, len(flavors))
+	for i, tc := range []struct {
 		after time.Duration
-		want  string
+		want  int
 	}{
-		{0, flavors[0]},
-		{statusFlavorEvery - time.Second, flavors[0]},
-		{statusFlavorEvery, flavors[1]},
-		{2 * statusFlavorEvery, flavors[2]},
-		{3 * statusFlavorEvery, flavors[0]},
+		{0, 0},
+		{statusFlavorEvery - time.Second, 0},
+		{statusFlavorEvery, 1},
+		{2 * statusFlavorEvery, 2},
+		{time.Duration(len(flavors)) * statusFlavorEvery, 0},
 	} {
+		_ = i
 		tt := ui.NewTesterWith(func(ctx *ui.Context) {
-			if got := statusFlavor(ctx, locales.In("en"), timeline.StageReasoning, run); got != tc.want {
-				t.Errorf("at %v: flavor %q, want %q", tc.after, got, tc.want)
+			if got := statusFlavor(ctx, locales.In("en"), timeline.StageReasoning, run); got != flavors[order[tc.want]] {
+				t.Errorf("at %v: flavor %q, want %q", tc.after, got, flavors[order[tc.want]])
 			}
 		}, 200, 40, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}, Now: start.Add(tc.after)})
 		tt.SetLocale("en")

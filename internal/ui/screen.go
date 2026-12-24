@@ -24,11 +24,17 @@ type Screen struct {
 	pet   *Pet
 	// celebratedRun 记录已经庆祝过的 run ID：run 停在 done 时只庆祝一次。
 	celebratedRun string
-	tl            *TimelineView
-	card          *InteractionView
-	status        *StatusScreen
-	composer      *Composer
-	updater       *Updater
+	// doneRun/doneAt 记录完成收尾状态行：完成后短暂显示“茶泡好了”，每个 run 一次。
+	doneRun string
+	doneAt  time.Time
+	// activeRun 记录实时观察到处于活动状态的最后一个 run：只有亲眼看到它跑完
+	// 才播放收尾状态行，切回已完成的旧会话不重放。
+	activeRun string
+	tl        *TimelineView
+	card      *InteractionView
+	status    *StatusScreen
+	composer  *Composer
+	updater   *Updater
 	// sidebarOpen 是目标状态；sidebarExtent 是侧栏动画中的视觉宽度。
 	// sidebarLayout 是目标的固定占位；正文只在开合切换的那一帧重排一次，
 	// 动画期间不再逐帧改宽度（否则长思考展开时每帧重排整段列表）。
@@ -197,7 +203,11 @@ func (s *Screen) advancePet(c *ui.Context) {
 // 必须看当前显示的是哪个会话：空草稿时时间线里还留着上一个会话的 run，
 // 直接读它会让空会话的大宠物显示「运行中」，和用户看到的空页面矛盾。
 func (s *Screen) syncPet() {
-	state, celebrated := petStateFor(s.composer.stagedChat, s.pet.State(), s.celebratedRun, s.app.Timeline().Run())
+	run := s.app.Timeline().Run()
+	if run != nil && run.Active() {
+		s.activeRun = run.ID
+	}
+	state, celebrated := petStateFor(s.composer.stagedChat, s.pet.State(), s.celebratedRun, run)
 	s.celebratedRun = celebrated
 	s.pet.SetState(state)
 }
