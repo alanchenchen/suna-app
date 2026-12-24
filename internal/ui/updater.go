@@ -383,9 +383,6 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 	}
 }
 
-// toggleNotes 切换更新说明的展开状态；只在 UI 线程调用。
-func (u *Updater) toggleNotes() { u.notesOpen = !u.notesOpen }
-
 // formatPercent 把 0..1 格式化成百分比。
 //
 // 用 i18n 的百分比格式：符号位置与空格由 locale 决定，不手写 "%"。
