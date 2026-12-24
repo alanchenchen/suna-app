@@ -490,9 +490,14 @@ func (s *Screen) emptyState(c *ui.Context, theme Theme) {
 	})
 }
 
-// petHalo 在空态宠物背后画一层极淡的光晕：让宠物成为画面的视觉中心，
+// petHalo 在宠物背后画一层极淡的光晕：让宠物成为画面的视觉中心，
 // 而不是一个悬在白底上的色块。光晕独立绘制，不改变宠物的布局尺寸。
 func (s *Screen) petHalo(c *ui.Context, theme Theme) {
+	petHaloView(c, theme, s.pet)
+}
+
+// petHaloView 是 petHalo 的通用形式，状态页也复用同一个视觉。
+func petHaloView(c *ui.Context, theme Theme, pet *Pet) {
 	ui.Box(c).Size(petSizeEmpty, petSizeEmpty).Shrink(0).Children(func() {
 		ui.Box(c).Role(ui.RoleNone).Absolute().Left(-110).Top(-110).Right(-110).Bottom(-110).
 			RadialGradient(ui.RadialGradient{Radius: 150, Stops: []ui.GradientStop{
@@ -500,9 +505,9 @@ func (s *Screen) petHalo(c *ui.Context, theme Theme) {
 				{Color: nrgba(withAlpha(theme.Accent, 0x14)), At: 0.42},
 				{Color: nrgba(withAlpha(theme.Accent, 0x00)), At: 1},
 			}})
-		s.pet.SetSize(petSizeEmpty)
-		s.pet.View(c, theme)
-		s.pet.SetSize(petSize)
+		pet.SetSize(petSizeEmpty)
+		pet.View(c, theme)
+		pet.SetSize(petSize)
 	})
 }
 

@@ -86,7 +86,7 @@ func (s *Settings) confirmGuard(c *ui.Context, theme Theme) {
 	msg := locales.In(c.Locale())
 	from, _ := guardCopy(msg, p.from)
 	to, description := guardCopy(msg, p.to)
-	ui.Modal(c, &p.open, func() {
+	modalDialog(c, &p.open, func() {
 		ui.Text(c, msg.SettingsGuardConfirm()).Width(340).FontSize(bodyFontSize).TextColor(nrgba(theme.Text))
 		ui.Text(c, from+" → "+to).Width(340).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
 		ui.Text(c, description).Width(340).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))

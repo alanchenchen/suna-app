@@ -160,7 +160,11 @@ func (s *Screen) sessionRow(c *ui.Context, theme Theme, msg locales.Messages, in
 func sessionStatusDot(c *ui.Context, theme Theme, status protocol.SessionStatus) {
 	switch status {
 	case protocol.SessionStatusRunning:
-		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(nrgba(theme.Accent))
+		// 运行中呼吸：和工具行同样的节拍，静止帧也能看出它在动。
+		ui.Box(c).Size(6, 6).Role(ui.RoleNone).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+			a := uint8(110 + 145*float32(pulseAlpha(p, true))/255)
+			p.Fill(r, nrgba(withAlpha(theme.Accent, a)), 3)
+		})
 	case protocol.SessionStatusWaiting, protocol.SessionStatusCompacting:
 		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Border(1.5, nrgba(theme.Accent))
 	}

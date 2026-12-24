@@ -314,8 +314,9 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 			}
 		}
 		ui.Column(c).FillWidth().Padding(8, 12).Radius(8).
-			Background(nrgba(theme.AccentSoft)).Gap(4).Children(func() {
+			Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(blend(theme.Border, theme.Accent, 0.35))).Gap(4).Children(func() {
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, updateIcon).Role(ui.RoleNone).Size(16, 16).Shrink(0).TextColor(nrgba(theme.Accent))
 				ui.Text(c, label).FontSize(metaFontSize).TextColor(nrgba(theme.Text)).Grow(1)
 				if actionCursor(ui.Button(c, action).Disabled(onInstall == nil), onInstall != nil).Clicked() {
 					onInstall()
@@ -355,18 +356,18 @@ func (u *Updater) updateBanner(c *ui.Context, theme Theme, s updateSnapshot, onI
 		})
 	case UpdateDownloading:
 		ui.Column(c).FillWidth().Padding(8, 12).Radius(8).
-			Background(nrgba(theme.AccentSoft)).Gap(6).Children(func() {
+			Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border)).Gap(6).Children(func() {
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, msg.UpdateDownloading()).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted)).Grow(1)
 				ui.Text(c, formatPercent(c.Locale(), s.progress)).FontSize(metaFontSize).
 					TextColor(nrgba(theme.TextFaint))
 			})
 			// 进度条：与状态页同一种画法，按实际宽度填充。
-			ui.Box(c).FillWidth().Height(4).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(r, nrgba(theme.Border), 2)
+			ui.Box(c).FillWidth().Height(6).Role(ui.RoleNone).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(r, nrgba(theme.Border), 3)
 				if s.progress > 0 {
 					r.W *= float32(min(s.progress, 1))
-					p.Fill(r, nrgba(theme.Accent), 2)
+					p.Fill(r, nrgba(theme.Accent), 3)
 				}
 			})
 		})

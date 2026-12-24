@@ -57,12 +57,13 @@ func (v *imageViewer) view(c *ui.Context, theme Theme) {
 	width, height := c.Size()
 	maxWidth, maxHeight := max(1, width-72), max(1, height-132)
 	ui.DialogBase(c, &v.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(nrgba(color.NRGBA{A: 155}))
+		backdrop.Background(nrgba(color.NRGBA{A: 155})).Transition(modalBackdropTransition)
 		if !v.open {
 			return
 		}
 		panel.Label(msg.ImageViewerTitle()).Width(min(540, maxWidth)+24).Padding(12).Gap(8).Radius(12).
-			Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border)).Shadow(0, 8, 32, 0, nrgba(theme.Shadow))
+			Background(nrgba(theme.SurfaceRaised)).Border(1, nrgba(theme.Border)).Shadow(0, 8, 32, 0, nrgba(theme.Shadow)).
+			Transition(modalPanelTransition)
 		w, h := float32(0), float32(0)
 		if v.bitmap != nil {
 			iw, ih := ui.ImageSize(v.bitmap)

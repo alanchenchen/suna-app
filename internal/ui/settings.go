@@ -12,6 +12,26 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// segmentedControl 是分段式选择器：外框是一个胶囊，选项选中时换成浮起的高亮块。
+// 返回容器元素；每个选项由调用方构建，必须能用 selected 样式的表面高亮。
+func segmentedControl(c *ui.Context, theme Theme, children func()) ui.Element {
+	return ui.Row(c).FillWidth().Height(settingsTabsHeight).Role(ui.RoleTabList).Gap(2).
+		Padding(3).Radius(11).Background(nrgba(theme.Surface)).
+		Border(1, nrgba(theme.Border)).Children(children)
+}
+
+// segmentedTab 是分段选择器里的一个选项：选中时浮起并带淡投影，颜色变化有过渡。
+func segmentedTab(c *ui.Context, theme Theme, label string, enabled, selected bool) ui.Element {
+	button := quietTextAction(c, theme, label, enabled).Role(ui.RoleTab).AccessSelected(selected)
+	button.Grow(1).Justify(ui.Center).Radius(8)
+	if selected {
+		button.Background(nrgba(theme.SurfaceRaised)).DimDisabled(false).
+			Shadow(0, 1, 5, 0, nrgba(theme.Shadow)).
+			Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Colors: true, Shadows: true, Ease: ui.EaseOut})
+	}
+	return button
+}
+
 // SettingsTab 是设置窗口的页签。
 type SettingsTab uint8
 
@@ -196,10 +216,7 @@ func (s *Settings) runBackground(work func(context.Context) func()) {
 
 func (s *Settings) tabs(c *ui.Context) {
 	msg := locales.In(c.Locale())
-	// 分段式页签：外框是一个细描边的胶囊，选中项换到高亮底并带淡投影，
-	// 让“我在哪一页”比单纯变色更明确。容器本身不拦截点击。
-	ui.Row(c).FillWidth().Height(settingsTabsHeight).Role(ui.RoleTabList).Gap(2).
-		Padding(3).Radius(11).Background(nrgba(s.theme.Surface)).Border(1, nrgba(s.theme.Border)).Children(func() {
+	segmentedControl(c, s.theme, func() {
 		s.tabButton(c, s.theme, SettingsGeneral, msg.SettingsGeneral())
 		s.tabButton(c, s.theme, SettingsModels, msg.SettingsModels())
 		s.tabButton(c, s.theme, SettingsAdvanced, msg.SettingsAdvanced())
@@ -209,14 +226,7 @@ func (s *Settings) tabs(c *ui.Context) {
 
 func (s *Settings) tabButton(c *ui.Context, theme Theme, tab SettingsTab, label string) {
 	selected := s.tab == tab
-	enabled := !selected && !s.busy && !s.workspace.picking
-	button := quietTextAction(c, theme, label, enabled).Role(ui.RoleTab).AccessSelected(selected)
-	button.Grow(1).Justify(ui.Center).Radius(8)
-	if selected {
-		button.Background(nrgba(theme.SurfaceRaised)).DimDisabled(false).
-			Shadow(0, 1, 5, 0, nrgba(theme.Shadow)).
-			Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Colors: true, Shadows: true, Ease: ui.EaseOut})
-	}
+	button := segmentedTab(c, theme, label, !selected && !s.busy && !s.workspace.picking, selected)
 	if button.Clicked() {
 		s.tab, s.err = tab, ""
 	}
@@ -239,18 +249,25 @@ func (s *Settings) languageField(c *ui.Context, theme Theme) {
 		ui.Text(c, locales.SettingsLanguage()).FontSize(bodyFontSize).
 			TextColor(nrgba(theme.Text)).Grow(1)
 		current := c.Locale()
-		for _, option := range languageOptions() {
-			lang := option
-			selected := current == lang.Tag
-			button := quietTextAction(c, theme, lang.Label, !s.busy && !selected).Role(ui.RoleTab).AccessSelected(selected)
-			if selected {
-				button.Background(nrgba(theme.AccentSoft)).DimDisabled(false)
+		options := languageOptions()
+		// 语言选项也用分段选择器，与页签、外观保持同一种选中样式。
+		ui.Row(c).Gap(2).Padding(2).Radius(9).Background(nrgba(theme.Surface)).
+			Border(1, nrgba(theme.Border)).Shrink(0).Children(func() {
+			for _, option := range options {
+				lang := option
+				selected := current == lang.Tag
+				button := quietTextAction(c, theme, lang.Label, !s.busy && !selected).
+					Role(ui.RoleTab).AccessSelected(selected).Padding(3, 10).Radius(7)
+				if selected {
+					button.Background(nrgba(theme.SurfaceRaised)).DimDisabled(false).
+						Shadow(0, 1, 4, 0, nrgba(theme.Shadow))
+				}
+				if button.Clicked() {
+					applyLanguage(lang.Tag)
+					s.app.NotifyChange()
+				}
 			}
-			if button.Clicked() {
-				applyLanguage(lang.Tag)
-				s.app.NotifyChange()
-			}
-		}
+		})
 	})
 }
 
@@ -557,7 +574,7 @@ func (s *Settings) confirmMemory(c *ui.Context, theme Theme) {
 	if !p.open {
 		return
 	}
-	ui.Modal(c, &p.open, func() {
+	modalDialog(c, &p.open, func() {
 		message := locales.MemoryDeleteConfirm()
 		if p.clear {
 			message = locales.MemoryClearConfirm()

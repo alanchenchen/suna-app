@@ -76,6 +76,22 @@ func (p *Pet) SetState(state PetState) {
 
 func (p *Pet) State() PetState { return p.state }
 
+// setStatusState 根据当前帧的时钟切换表情并推进两者的动画；
+// 隐藏窗口或不处于前台时不排帧，ReduceMotion 下也不动。
+func (p *Pet) setStatusState(c *ui.Context, state PetState) {
+	if p.state != state {
+		p.SetState(state)
+	}
+	if c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive() {
+		p.blink = 0
+		return
+	}
+	p.Advance(c.Now())
+	if delay := p.nextFrame(c.Now()); delay > 0 {
+		c.After(delay)
+	}
+}
+
 // Advance 按当前时间推进动画相位，并在庆祝结束后自动回到空闲。
 func (p *Pet) Advance(now time.Time) {
 	// 完成庆祝是一次性的：run 停在 done 时不再无限弹跳。

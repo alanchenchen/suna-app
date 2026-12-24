@@ -149,13 +149,19 @@ func processLeadMark(c *ui.Context, category processCategory, ink color.NRGBA, l
 		processIcon(c, category, ink, pulse)
 	case leadBar:
 		// 竖线随行高拉伸，2px 宽、居中于图标列；颜色来自状态。
-		ui.Box(c).Role(ui.RoleNone).Width(15).Shrink(0).AlignSelf(ui.Stretch).Draw(func(p *ui.Painter, r ui.Rect) {
-			a := pulseAlpha(p, pulse)
-			c := ink
-			c.A = uint8(uint16(ink.A) * uint16(a) / 255)
-			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y, W: 2, H: r.H}, nrgba(c), 1)
+		box := ui.Box(c).Role(ui.RoleNone).Width(15).Shrink(0).AlignSelf(ui.Stretch)
+		// 状态色变化（运行→完成/失败）平滑过渡，不硬切。
+		animated := box.AnimateColor("state-ink", nrgba(ink), ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut})
+		box.Draw(func(p *ui.Painter, r ui.Rect) {
+			c := withAlphaColor(animated, pulseAlpha(p, pulse))
+			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y, W: 2, H: r.H}, c, 1)
 		})
 	}
+}
+
+// withAlphaColor 把前景色按 0..255 的 alpha 乘上透明度。
+func withAlphaColor(c ui.Color, a uint8) ui.Color {
+	return c.Alpha(float32(c.A) * float32(a) / 255)
 }
 
 func processHeadingText(c *ui.Context, text string, size float32, ink color.NRGBA, mono bool) ui.Element {

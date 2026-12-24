@@ -85,21 +85,23 @@ func (s *Settings) models(c *ui.Context, theme Theme, config *protocol.ConfigPar
 
 func (s *Settings) modelGroup(c *ui.Context, theme Theme, hello *protocol.HelloResult, group modelProviderGroup, config *protocol.ConfigParams, pending *modelDeletion, writable, canSet, canOpen bool) {
 	msg := locales.In(c.Locale())
+	// 每个服务商一张卡片：和关于页的 versionGroup 同一视觉语言，分组边界比裸分隔线清楚。
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		ui.Divider(c)
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			name := wizardProviderName(group.id)
-			ui.Text(c, name).FontSize(bodyFontSize).Bold().Grow(1).MinWidth(0).SingleLine().Ellipsis("…").TextColor(nrgba(theme.Text))
-			if writable && group.id != "" {
-				label := msg.ModelAddForProvider(name)
-				quietTextAction(c, theme, msg.ModelAdd(), canOpen).Label(label).Tooltip(label).OnClick(func() {
-					s.openModelsWizard(hello, ModelWizardIntent{Provider: group.id})
-				})
+		ui.Column(c).FillWidth().Padding(10, 4).Radius(10).Background(nrgba(theme.Surface)).Gap(2).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				name := wizardProviderName(group.id)
+				ui.Text(c, name).FontSize(metaFontSize).Bold().Grow(1).MinWidth(0).SingleLine().Ellipsis("…").TextColor(nrgba(theme.TextMuted))
+				if writable && group.id != "" {
+					label := msg.ModelAddForProvider(name)
+					quietTextAction(c, theme, msg.ModelAdd(), canOpen).Label(label).Tooltip(label).OnClick(func() {
+						s.openModelsWizard(hello, ModelWizardIntent{Provider: group.id})
+					})
+				}
+			})
+			for _, model := range group.models {
+				s.modelRow(c.Key(model.Ref()), theme, model, hello, config, pending, writable, canSet, canOpen)
 			}
 		})
-		for _, model := range group.models {
-			s.modelRow(c.Key(model.Ref()), theme, model, hello, config, pending, writable, canSet, canOpen)
-		}
 	})
 }
 
@@ -107,9 +109,12 @@ func (s *Settings) modelRow(c *ui.Context, theme Theme, model protocol.ConfigMod
 	msg := locales.In(c.Locale())
 	ref := model.Ref()
 	active := ref == config.ActiveModel
-	ui.Row(c).FillWidth().Gap(8).Padding(2, 4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).Padding(4, 6).Radius(7).AlignItems(ui.Center).
+		Transition(hoverColorTransition).Children(func() {
 		ui.Text(c, model.Model).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(ref).FontSize(metaFontSize).TextColor(nrgba(theme.Text))
 		if active {
+			// 默认模型用一枚 accent 小点 + 文字，比纯文字更容易一眼找到。
+			ui.Box(c).Role(ui.RoleNone).Size(6, 6).Radius(3).Shrink(0).Background(nrgba(theme.Accent))
 			ui.Text(c, msg.ModelDefault()).FontSize(hintFontSize).TextColor(nrgba(theme.TextMuted))
 		}
 		if !writable {
@@ -155,7 +160,7 @@ func (s *Settings) confirmModelDeletion(c *ui.Context, theme Theme, pending *mod
 	}
 	msg := locales.In(c.Locale())
 	label := msg.ModelDelete()
-	ui.Modal(c, &pending.open, func() {
+	modalDialog(c, &pending.open, func() {
 		ui.Text(c, label).FontSize(bodyFontSize).Bold().TextColor(nrgba(theme.Text))
 		ui.Text(c, msg.ModelDeleteConfirm(pending.ref)).Width(340).FontSize(metaFontSize).TextColor(nrgba(theme.TextMuted))
 		// 会话不自动切换：批量改 N 个会话要 N 次 RPC，中途失败会留下不一致。

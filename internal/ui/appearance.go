@@ -30,17 +30,11 @@ func currentAppearance() mygo.ThemeSource { return mygo.Theme.Source() }
 func (s *Settings) appearanceField(c *ui.Context, theme Theme) {
 	msg := locales.In(c.Locale())
 	current := currentAppearance()
-	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, msg.SettingsAppearance()).FontSize(bodyFontSize).
-			TextColor(nrgba(theme.Text)).Grow(1)
+	segmentedControl(c, theme, func() {
 		for _, option := range appearanceOptions {
 			source := option
 			selected := current == source
-			button := quietTextAction(c, theme, appearanceLabel(msg, source), !s.busy && !selected).
-				Role(ui.RoleTab).AccessSelected(selected)
-			if selected {
-				button.Background(nrgba(theme.AccentSoft)).DimDisabled(false)
-			}
+			button := segmentedTab(c, theme, appearanceLabel(msg, source), !s.busy && !selected, selected)
 			if button.Clicked() {
 				applyAppearance(source)
 				s.app.NotifyChange()

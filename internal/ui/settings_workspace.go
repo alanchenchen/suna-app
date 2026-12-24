@@ -140,7 +140,7 @@ func (s *Settings) confirmWorkspace(c *ui.Context, theme Theme) {
 	if !w.confirm {
 		return
 	}
-	ui.Modal(c, &w.confirm, func() {
+	modalDialog(c, &w.confirm, func() {
 		message := locales.SettingsWorkspaceConfirm()
 		if w.to == "" {
 			message = locales.SettingsWorkspaceClearConfirm()

@@ -147,7 +147,7 @@ func (s *Screen) confirmChatAction(c *ui.Context, theme Theme) {
 		s.chatConfirm = chatConfirmation{}
 		return
 	}
-	ui.Modal(c, &p.open, func() {
+	modalDialog(c, &p.open, func() {
 		message := locales.ChatDeleteConfirm()
 		label := locales.ActionDelete()
 		if p.clear {
